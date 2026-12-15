@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-asyncio
+
+      - name: Test before release
+        run: python -m pytest -q
+
+      - name: Check tag matches metadata version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'EOF'
+          import os
+          import re
+          meta = open("metadata.yaml", encoding="utf-8").read()
+          m = re.search(r'^version:\s*"?([^"\n]+)', meta, re.M)
+          version = m.group(1).strip() if m else ""
+          tag = os.environ.get("TAG", "").lstrip("v")
+          assert version == tag, f"metadata version {version!r} != tag {tag!r}"
+          print("version ok:", version)
+          EOF
+
+      - name: Resolve version and zip name
+        id: ver
+        run: |
+          VERSION="${{ github.ref_name }}"
+          VERSION="${VERSION#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip_name=astrbot_plugin_qq_group_guard_v${VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Build plugin zip
+        run: |
+          mkdir -p dist/astrbot_plugin_qq_group_guard
+          git archive HEAD | tar -x -C dist/astrbot_plugin_qq_group_guard --exclude=.github
+          (cd dist && zip -rq "../${{ steps.ver.outputs.zip_name }}" astrbot_plugin_qq_group_guard)
+          sha256sum "${{ steps.ver.outputs.zip_name }}" > "${{ steps.ver.outputs.zip_name }}.sha256"
+          ls -la *.zip *.sha256
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "超绝群管理 v${{ steps.ver.outputs.version }}"
+          generate_release_notes: true
+          files: |
+            ${{ steps.ver.outputs.zip_name }}
+            ${{ steps.ver.outputs.zip_name }}.sha256

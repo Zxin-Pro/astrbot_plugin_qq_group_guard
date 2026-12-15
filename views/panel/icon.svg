@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="guard-icon-title guard-icon-desc">
+  <title id="guard-icon-title">超绝群管理</title>
+  <desc id="guard-icon-desc">蓝色盾牌与白色对勾组成的图标</desc>
+  <rect width="64" height="64" rx="14" fill="#EFF6FF"/>
+  <path d="M32 9.5 50.5 17v14c0 11.7-7.9 18.8-18.5 23.5C21.4 49.8 13.5 42.7 13.5 31V17L32 9.5Z" fill="#2563EB"/>
+  <path d="M23.5 32.2 29.8 38.5 41.2 26" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

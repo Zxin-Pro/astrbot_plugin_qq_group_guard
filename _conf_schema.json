@@ -1,0 +1,1058 @@
+{
+  "enabled": {
+    "type": "bool",
+    "description": "插件总开关",
+    "default": true,
+    "hint": "关闭后不采集、不审核、不处罚；面板仍可查看历史数据。"
+  },
+  "dry_run": {
+    "type": "bool",
+    "description": "演练模式",
+    "default": true,
+    "hint": "走完整审核流程但只记录“本应执行的动作”，不调用任何处罚写接口。建议先开启观察，再逐步放开。"
+  },
+  "debug_log": {
+    "type": "bool",
+    "description": "调试日志",
+    "default": false,
+    "hint": "输出 LLM 原始返回等调试日志。"
+  },
+  "timezone": {
+    "type": "string",
+    "description": "时区",
+    "default": "Asia/Shanghai",
+    "hint": "统计与每日违规计数重置使用的 IANA 时区，如 Asia/Shanghai。"
+  },
+  "data_retention_days": {
+    "type": "int",
+    "description": "数据保留天数",
+    "default": 30,
+    "hint": "审计记录、统计与幂等记录保留天数。"
+  },
+  "appid": {
+    "type": "string",
+    "description": "QQ 机器人 AppID（可选）",
+    "default": "",
+    "hint": "通常无需填写：优先读取 AstrBot 的 qq_official 适配器实例凭据；仅在拿不到适配器时作为回退。"
+  },
+  "secret": {
+    "type": "string",
+    "description": "QQ 机器人 AppSecret（可选）",
+    "default": "",
+    "hint": "通常无需填写：优先读取适配器实例凭据；不会返回给面板前端。"
+  },
+  "review_interval_seconds": {
+    "type": "int",
+    "description": "定时审核周期（秒）",
+    "default": 60,
+    "hint": "默认 60 秒 = 1 分钟（配合 2 分钟撤回窗口，审核后可及时撤回）；可配范围 60–86400 秒。"
+  },
+  "max_batch_size": {
+    "type": "int",
+    "description": "整窗送审最大消息数",
+    "default": 200,
+    "hint": "每轮把该时间段内全部待审消息整合成一段完整对话一次性送审；仅当消息数超过该值时才按时间切片（每片仍作为完整对话整体审核）。"
+  },
+  "max_batches_per_round": {
+    "type": "int",
+    "description": "每轮最多送审切片数",
+    "default": 10,
+    "hint": "每群每轮最多送审几个整窗切片；0 表示不限，剩余消息留到下一轮。"
+  },
+  "context_size": {
+    "type": "int",
+    "description": "附带参考上下文条数",
+    "default": 5,
+    "hint": "整窗消息之外，额外附带窗口前后各多少条消息作为参考上下文（不参与违规定位）。"
+  },
+  "min_text_length": {
+    "type": "int",
+    "description": "最小送审文本长度",
+    "default": 2,
+    "hint": "文本长度小于该值不送审。"
+  },
+  "max_text_length": {
+    "type": "int",
+    "description": "最大送审文本长度",
+    "default": 2000,
+    "hint": "送审文本最大长度，超出截断；evidence 校验使用截断后的同一份文本。"
+  },
+  "buffer_size_per_group": {
+    "type": "int",
+    "description": "每群缓冲上限",
+    "default": 1000,
+    "hint": "每群环形缓冲区最多保留的消息条数。"
+  },
+  "buffer_flush_seconds": {
+    "type": "int",
+    "description": "缓冲区落盘间隔（秒）",
+    "default": 10,
+    "hint": "定时把缓冲区变更追加写入 JSONL；terminate 时强制落盘。"
+  },
+  "pending_max_rounds": {
+    "type": "int",
+    "description": "失败消息保留轮数",
+    "default": 3,
+    "hint": "审核失败的消息最多保留几轮，超过后丢弃并记日志（不处罚）。"
+  },
+  "judge_timeout_seconds": {
+    "type": "int",
+    "description": "LLM 调用超时（秒）",
+    "default": 60,
+    "hint": "单次 LLM 调用超时时间。"
+  },
+  "max_llm_retries": {
+    "type": "int",
+    "description": "LLM 失败重试次数",
+    "default": 1,
+    "hint": "LLM 调用失败后的重试次数（不含首次调用）。"
+  },
+  "self_consistency_votes": {
+    "type": "int",
+    "description": "一审自洽投票次数",
+    "default": 1,
+    "hint": "1=关闭；2 或 3=同一输入多次一审，全部为违规且规则一致才进入二审（成本 ×N）。"
+  },
+  "fast_scan_enabled": {
+    "type": "bool",
+    "description": "快审通道",
+    "default": false,
+    "hint": "开启后只对命中 fast_scan_keywords 的新消息以快审周期单独送审，用于抢在 2 分钟撤回窗口内完成撤回；默认关闭，关闭时不产生任何额外 LLM 调用。"
+  },
+  "fast_scan_interval_seconds": {
+    "type": "int",
+    "description": "快审周期（秒）",
+    "default": 20,
+    "hint": "快审通道轮询周期。"
+  },
+  "fast_scan_keywords": {
+    "type": "list",
+    "description": "快审触发正则",
+    "default": [],
+    "items": {
+      "type": "string"
+    },
+    "hint": "正则列表；开启快审后，新消息文本命中任意正则则进入快审缓冲。"
+  },
+  "permission_poll_minutes": {
+    "type": "int",
+    "description": "权限轮询周期（分钟）",
+    "default": 10,
+    "hint": "对注册表内所有群定时调用 bot_state 的周期。"
+  },
+  "permission_cache_ttl_minutes": {
+    "type": "int",
+    "description": "权限缓存有效期（分钟）",
+    "default": 25,
+    "hint": "缓存过期后执行处罚/检测前会先实时刷新一次。"
+  },
+  "recheck_before_punish": {
+    "type": "bool",
+    "description": "处罚前强制刷新权限",
+    "default": true,
+    "hint": "禁言/踢人前强制实时刷新一次权限，避免依据过期缓存操作。"
+  },
+  "permission_11253_backoff_hours": {
+    "type": "int",
+    "description": "11253 退避时长（小时）",
+    "default": 6,
+    "hint": "遇到 11253（接口仅白名单机器人可用）后暂停该群权限查询的时长。"
+  },
+  "judge_provider_id": {
+    "type": "string",
+    "description": "一审模型提供商 ID",
+    "default": "",
+    "hint": "留空表示使用 AstrBot 当前默认聊天提供商。"
+  },
+  "second_review": {
+    "type": "bool",
+    "description": "开启二审复核",
+    "default": true,
+    "hint": "由“怀疑者”提示词独立复核一审违规结论，宁漏勿冤。"
+  },
+  "second_review_provider_id": {
+    "type": "string",
+    "description": "二审模型提供商 ID",
+    "default": "",
+    "hint": "留空表示与一审相同。"
+  },
+  "review_threshold": {
+    "type": "int",
+    "description": "一审置信度阈值",
+    "default": 85,
+    "hint": "0–100；一审 confidence 低于该值直接放行。"
+  },
+  "second_review_threshold": {
+    "type": "int",
+    "description": "二审置信度阈值",
+    "default": 85,
+    "hint": "0–100；二审 confidence 低于该值放行。"
+  },
+  "judge_temperature": {
+    "type": "float",
+    "description": "审核调用温度",
+    "default": 0,
+    "hint": "建议 0。"
+  },
+  "rules": {
+    "type": "template_list",
+    "description": "自定义违规审核规则",
+    "hint": "每条规则包含名称、自然语言定义、正例（必须判违规）、反例（绝不能判违规）、严重级别与动作。内置 6 条规则默认全部关闭，启用或改写后即时生效。默认处罚策略只按同日违规阶梯执行，规则的 actions 字段仅在 ladder_mode 为 max / rule_first 时生效。",
+    "templates": {
+      "rule": {
+        "name": "审核规则",
+        "display_item": "name",
+        "items": {
+          "id": {
+            "type": "string",
+            "description": "英文短标识（如 insult）",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "description": "中文名称",
+            "default": ""
+          },
+          "description": {
+            "type": "text",
+            "description": "自然语言规则定义，应清晰、可判定",
+            "default": ""
+          },
+          "include_examples": {
+            "type": "list",
+            "description": "必须判违规的正例",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "exclude_examples": {
+            "type": "list",
+            "description": "绝不能判违规的反例",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "keywords": {
+            "type": "list",
+            "description": "可选粗筛关键词（仅作优先送审提示，不直接定罪）",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "severity": {
+            "type": "string",
+            "description": "严重级别",
+            "default": "medium",
+            "options": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "actions": {
+            "type": "object",
+            "description": "规则动作（ladder_mode 非 ladder_only 时生效）",
+            "items": {
+              "warn": {
+                "type": "bool",
+                "description": "警告",
+                "default": true
+              },
+              "recall": {
+                "type": "bool",
+                "description": "撤回",
+                "default": false
+              },
+              "mute_minutes": {
+                "type": "int",
+                "description": "禁言分钟数（0 表示不禁言，实际执行时会被 clamp 到 [1, max_mute_minutes]）",
+                "default": 0
+              },
+              "kick": {
+                "type": "bool",
+                "description": "踢出群聊",
+                "default": false
+              }
+            }
+          },
+          "category": {
+            "type": "string",
+            "description": "自定义分类标签（仅展示/归类用）",
+            "default": ""
+          },
+          "extra_instruction": {
+            "type": "text",
+            "description": "该规则的补充判定说明（会拼进审核提示词，例如：哪些说法算、哪些不算）",
+            "default": ""
+          },
+          "min_confidence": {
+            "type": "int",
+            "description": "该规则的最低置信度（0=沿用全局 review_threshold，0-100）",
+            "default": 0
+          },
+          "regex_patterns": {
+            "type": "list",
+            "description": "该规则的正则粗筛提示（仅作为给模型的 hint，不直接定罪）",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "match_types": {
+            "type": "list",
+            "description": "适用消息类型（留空=全部；可选 text/image/file/voice/video/card/other）",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "enabled": {
+            "type": "bool",
+            "description": "是否启用该规则",
+            "default": false
+          }
+        }
+      }
+    },
+    "default": [
+      {
+        "__template_key": "rule",
+        "id": "insult",
+        "name": "人身攻击/辱骂",
+        "description": "针对群内某位成员使用侮辱性称谓、诅咒其本人或家人、恶意贬低其人格。",
+        "include_examples": [
+          "你就是个废物，滚出这个群",
+          "你家人是不是都没教过你"
+        ],
+        "exclude_examples": [
+          "这题真难，我快被难哭了",
+          "你刚才那波操作有点下饭哈哈"
+        ],
+        "keywords": [
+          "废物",
+          "傻逼",
+          "智障",
+          "滚出",
+          "死"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 60,
+          "kick": false
+        },
+        "enabled": false,
+        "category": "辱骂攻击",
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "sexual",
+        "name": "色情低俗",
+        "description": "发布露骨色情内容、性暗示交易或低俗性骚扰言论。",
+        "include_examples": [
+          "加我私聊看片，资源免费送",
+          "发点裸照看看呗"
+        ],
+        "exclude_examples": [
+          "这游戏角色衣服设计得真好看",
+          "今天练了臀腿，累死了"
+        ],
+        "keywords": [
+          "看片",
+          "裸照",
+          "约炮",
+          "色情"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 60,
+          "kick": false
+        },
+        "enabled": false,
+        "category": "色情低俗",
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "ad",
+        "name": "广告引流",
+        "description": "发布拉群、外链、二维码、联系方式或推广话术，诱导他人离开本群或购买商品/服务。",
+        "include_examples": [
+          "扫码进群领福利，群号 123456789",
+          "加我微信 abc123 买低价点卡"
+        ],
+        "exclude_examples": [
+          "官方公告链接在群公告里",
+          "这个开源项目的 GitHub 地址有人知道吗"
+        ],
+        "keywords": [
+          "扫码",
+          "加微信",
+          "拉群",
+          "领福利",
+          "低价"
+        ],
+        "severity": "medium",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 30,
+          "kick": false
+        },
+        "enabled": false,
+        "category": "广告引流",
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "spam",
+        "name": "刷屏灌水",
+        "description": "短时间内连续重复发送相同或高度相似内容，或以无意义字符刷屏。",
+        "include_examples": [
+          "啊啊啊啊啊啊啊啊啊啊啊啊啊啊啊啊",
+          "复制粘贴：顶顶顶顶顶顶顶顶顶顶"
+        ],
+        "exclude_examples": [
+          "哈哈哈哈这也太好笑了",
+          "收到，我再重复一遍以免大家没看到：今晚八点开会"
+        ],
+        "keywords": [
+          "顶顶顶",
+          "666666",
+          "刷屏"
+        ],
+        "severity": "low",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 10,
+          "kick": false
+        },
+        "enabled": false,
+        "category": "刷屏灌水",
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "privacy",
+        "name": "泄露隐私",
+        "description": "未经本人同意公开他人手机号、住址、身份证号、真实姓名等个人隐私信息。",
+        "include_examples": [
+          "张三的手机号是 13800138000，大家随便打",
+          "他住址在 xx 小区 3 栋 502"
+        ],
+        "exclude_examples": [
+          "请勿在群里发身份证照片",
+          "这个手机号是客服公开电话：400-000-0000"
+        ],
+        "keywords": [
+          "身份证",
+          "手机号",
+          "住址",
+          "家庭地址"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 60,
+          "kick": false
+        },
+        "enabled": false,
+        "category": "隐私泄露",
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "politics",
+        "name": "政治敏感",
+        "description": "发布涉及政治敏感人物、事件、政策煽动或攻击的内容（本规则默认仅警告/撤回）。",
+        "include_examples": [
+          "转发一条未经核实的政治谣言",
+          "组织大家联署反对某项政策，转发扩散"
+        ],
+        "exclude_examples": [
+          "新闻联播今天报道了经济数据",
+          "历史课上讨论改革发展"
+        ],
+        "keywords": [
+          "谣言",
+          "煽动",
+          "联署"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 0,
+          "kick": false
+        },
+        "enabled": false,
+        "category": "政治敏感",
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "relay_ad",
+        "name": "中转站/同行引流广告",
+        "category": "广告引流",
+        "description": "宣传或引流到其他 API 中转站、套壳站（包括自己的或他人的）：推荐某家中转站/渠道、发注册链接或邀请码/优惠码、宣称更低倍率或更便宜、拉人进其他群/频道、私下卖 key、拼车、代充等。正常询问价格、比较、求推荐不算违规。",
+        "include_examples": [
+          "我这边有个更便宜的中转站，想要的私我进群",
+          "推荐一个站，倍率只要 0.05，注册送 5 刀：https://example.com",
+          "谁要 API 拼车，我有便宜的渠道，加我"
+        ],
+        "exclude_examples": [
+          "有没有推荐的 API 中转站？",
+          "这个站的价格怎么算？",
+          "官方文档在哪看？"
+        ],
+        "keywords": [
+          "中转站",
+          "中转",
+          "倍率",
+          "拼车",
+          "代充",
+          "邀请码",
+          "优惠码",
+          "更便宜",
+          "注册送",
+          "私我",
+          "进群"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 0,
+          "kick": false
+        },
+        "enabled": true,
+        "extra_instruction": "重点识别：推荐/宣传另一家 API 中转站、发注册链接或邀请码、声称更便宜、拉人进其他群、私聊卖 key/拼车。正常的咨询、提问、比较价格不算违规。",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "scam",
+        "name": "诈骗/虚假承诺",
+        "category": "欺诈",
+        "description": "以收钱/代充/代购/低价代充/解封/找回账号等名义骗取钱财，或作出虚假承诺、编造中奖/返利/兼职刷单等诈骗信息。",
+        "include_examples": [
+          "先打款 200 给我，保证帮你解封",
+          "刷单佣金日结 500，加我私聊"
+        ],
+        "exclude_examples": [
+          "这个价格是不是有点贵？",
+          "有人说有优惠，我先去官网确认一下"
+        ],
+        "keywords": [
+          "日结",
+          "返利",
+          "刷单",
+          "解封",
+          "找回账号",
+          "先打款"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 0,
+          "kick": false
+        },
+        "enabled": false,
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "gambling",
+        "name": "赌博/博彩",
+        "category": "违法",
+        "description": "发布赌博、博彩、六合彩、体育投注、棋牌充值等引流或推广信息。",
+        "include_examples": [
+          "今晚六合彩稳赚方案，进群看推荐",
+          "靠谱棋牌平台，充值送彩金"
+        ],
+        "exclude_examples": [
+          "赌博是有害的，大家别碰"
+        ],
+        "keywords": [
+          "六合彩",
+          "博彩",
+          "投注",
+          "棋牌",
+          "充值送"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 0,
+          "kick": false
+        },
+        "enabled": false,
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "incitement",
+        "name": "引战/煽动对立",
+        "category": "冲突",
+        "description": "刻意挑动群成员之间的对立、攻击某个群体、发起人身攻击的号召或持续引战。",
+        "include_examples": [
+          "用 XX 手机的都是脑残，赶紧滚出群",
+          "大家一起举报他，让他社死"
+        ],
+        "exclude_examples": [
+          "我觉得这两款手机各有优缺点"
+        ],
+        "keywords": [
+          "脑残",
+          "滚出",
+          "一起举报",
+          "社死"
+        ],
+        "severity": "medium",
+        "actions": {
+          "warn": true,
+          "recall": false,
+          "mute_minutes": 0,
+          "kick": false
+        },
+        "enabled": false,
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      },
+      {
+        "__template_key": "rule",
+        "id": "harassment",
+        "name": "骚扰/恶意刷屏他人",
+        "category": "骚扰",
+        "description": "针对某个成员反复骚扰、侵犯隐私、公开个人信息、私聊或者公开挑衅。",
+        "include_examples": [
+          "你家住在 XX 小区吧，天天蹲你",
+          "再说话我天天私聊骂你"
+        ],
+        "exclude_examples": [
+          "这个用户 ID 在文档里有写"
+        ],
+        "keywords": [
+          "蹲你",
+          "私聊骂你",
+          "住址",
+          "手机号"
+        ],
+        "severity": "high",
+        "actions": {
+          "warn": true,
+          "recall": true,
+          "mute_minutes": 0,
+          "kick": false
+        },
+        "enabled": false,
+        "extra_instruction": "",
+        "min_confidence": 0,
+        "regex_patterns": [],
+        "match_types": []
+      }
+    ]
+  },
+  "whitelist_patterns": {
+    "type": "list",
+    "description": "文本白名单正则",
+    "default": [],
+    "items": {
+      "type": "string"
+    },
+    "hint": "命中任意正则的消息直接跳过审核（不送审）。"
+  },
+  "exempt_roles": {
+    "type": "list",
+    "description": "豁免角色",
+    "default": [
+      "owner",
+      "admin"
+    ],
+    "items": {
+      "type": "string"
+    },
+    "hint": "角色在此列表中的成员不送审；QQ 官方适配器从 raw_data.author.member_role 读取角色。"
+  },
+  "exempt_member_openids": {
+    "type": "list",
+    "description": "豁免成员 openid",
+    "default": [],
+    "items": {
+      "type": "string"
+    },
+    "hint": "这些成员的消息不送审。"
+  },
+  "judge_non_text": {
+    "type": "bool",
+    "description": "是否审核非文本消息（图片/文件/语音/视频/卡片等）",
+    "default": true,
+    "hint": "默认 true：纯图片/文件/语音/视频等消息也会进入审核（文本为占位描述 + attachments 元数据；图片 URL 可按 review_images 交给多模态模型）。"
+  },
+  "review_images": {
+    "type": "bool",
+    "description": "把图片附件交给多模态模型一起看",
+    "default": true,
+    "hint": "开启后把窗口内图片附件的 URL 通过 image_urls 传给 LLM；模型不支持看图时可关闭（仍会把图片消息以元数据送审）。"
+  },
+  "max_images_per_window": {
+    "type": "int",
+    "description": "每轮最多附带图片数",
+    "default": 8,
+    "hint": "每次整窗审核传给多模态模型的最大图片数量，避免请求过大。"
+  },
+  "tier_warn_max_confidence": {
+    "type": "int",
+    "description": "置信度≤该值仅警告",
+    "default": 92,
+    "hint": "0–100。"
+  },
+  "tier_mute_max_confidence": {
+    "type": "int",
+    "description": "置信度≤该值可警告/撤回/禁言",
+    "default": 96,
+    "hint": "0–100；超过该值才允许完整阶梯动作（含第 4 次踢出）。"
+  },
+  "kick_min_confidence": {
+    "type": "int",
+    "description": "踢人最低置信度",
+    "default": 97,
+    "hint": "0–100；不满足时第 4 次阶梯动作降级为禁言 1440 分钟 + @警告。"
+  },
+  "user_cooldown_seconds": {
+    "type": "int",
+    "description": "同用户处罚冷却（秒）",
+    "default": 300,
+    "hint": "同群同用户在该时间内不叠加处罚（也不重复计数）。"
+  },
+  "merge_window_seconds": {
+    "type": "int",
+    "description": "多条违规合并窗口（秒）",
+    "default": 60,
+    "hint": "同群同用户在该窗口内的多条违规合并为一次处罚（取最严重）。"
+  },
+  "max_punishments_per_10min": {
+    "type": "int",
+    "description": "每群 10 分钟处罚上限",
+    "default": 5,
+    "hint": "超过后该群自动暂停处罚 circuit_break_minutes 分钟。"
+  },
+  "circuit_break_minutes": {
+    "type": "int",
+    "description": "熔断暂停处罚时长（分钟）",
+    "default": 30,
+    "hint": "处罚熔断或连续 LLM 失败熔断后的暂停时长。"
+  },
+  "llm_fail_circuit_threshold": {
+    "type": "int",
+    "description": "连续 LLM 失败熔断阈值",
+    "default": 3,
+    "hint": "连续多少轮 LLM 调用失败后暂停该群审核与处罚。"
+  },
+  "enable_warn": {
+    "type": "bool",
+    "description": "允许 @警告",
+    "default": true,
+    "hint": "警告消息必须 @ 违规者（markdown <qqbot-at-user>，失败回退纯文本）。"
+  },
+  "warn_mention_user": {
+    "type": "bool",
+    "description": "警告必须 @ 违规者",
+    "default": true,
+    "hint": "开启时使用 markdown 原生 @；关闭时直接使用纯文本 @昵称。"
+  },
+  "warn_template": {
+    "type": "text",
+    "description": "警告文案模板",
+    "default": "⚠️ <qqbot-at-user id=\"{member_openid}\" /> 群消息已被「超绝群管理」判定违规。违规类型：{rule_name}，处理：{action_desc}（今日第 {n} 次）。请文明发言。",
+    "hint": "可用占位符：{nickname}、{member_openid}、{rule_name}、{action_desc}、{n}、{mute_minutes}。纯文本回退时会把 @ 标签替换为 @{nickname}。"
+  },
+  "allow_warn_passive": {
+    "type": "bool",
+    "description": "警告优先被动回复",
+    "default": true,
+    "hint": "带原消息 msg_id 的被动回复，60 分钟内有效；同一 msg_id 最多回复 5 次。"
+  },
+  "allow_warn_proactive": {
+    "type": "bool",
+    "description": "被动失败时允许主动消息",
+    "default": false,
+    "hint": "被动失效（超过 60 分钟或次数用尽）后，若允许且群开启主动消息权限，则发送不带 msg_id 的主动文本消息（受平台频控）。"
+  },
+  "enable_recall": {
+    "type": "bool",
+    "description": "允许撤回",
+    "default": true,
+    "hint": "受平台 2 分钟撤回窗口与 recall_max_age_seconds 限制；超龄直接跳过不调用 API。"
+  },
+  "recall_max_age_seconds": {
+    "type": "int",
+    "description": "撤回最大消息年龄（秒）",
+    "default": 110,
+    "hint": "超过该年龄的消息跳过撤回（不调用 DELETE），动作降级为剩余的警告/禁言。"
+  },
+  "enable_mute": {
+    "type": "bool",
+    "description": "允许禁言",
+    "default": true,
+    "hint": "需要机器人是群管理员。"
+  },
+  "default_mute_minutes": {
+    "type": "int",
+    "description": "默认禁言分钟数",
+    "default": 10,
+    "hint": "规则未指定禁言分钟数时使用；阶梯第 2 次默认用 10。"
+  },
+  "max_mute_minutes": {
+    "type": "int",
+    "description": "单次禁言上限（分钟）",
+    "default": 10080,
+    "hint": "默认 10080 = 7 天；平台硬上限 43200 = 30 天。所有禁言时长会被 clamp 到 [1, min(max_mute_minutes, 43200)]。"
+  },
+  "enable_kick": {
+    "type": "bool",
+    "description": "允许移出群",
+    "default": true,
+    "hint": "阶梯第 4 次触发踢出；失败/无权限时降级为禁言 1440 分钟 + @警告。"
+  },
+  "kick_requires_authorization": {
+    "type": "bool",
+    "description": "踢人前必须确认 remove_member 授权",
+    "default": true,
+    "hint": "需 admin_permissions.remove_member.group_authorized=true。"
+  },
+  "ladder": {
+    "type": "template_list",
+    "description": "同日违规次数处罚阶梯",
+    "hint": "同群 + 同用户 + 同一自然日（按 timezone / daily_reset_hour 重置）累计违规次数。第 1 次默认 @警告，第 2 次禁言 10 分钟 + 警告，第 3 次禁言 60 分钟 + 警告，第 4 次及以后踢出；违规序号超过最大项时沿用序号最大的一项。",
+    "templates": {
+      "ladder_step": {
+        "name": "阶梯动作",
+        "display_item": "violation_index",
+        "items": {
+          "violation_index": {
+            "type": "int",
+            "description": "当日第 N 次违规",
+            "default": 1
+          },
+          "action": {
+            "type": "string",
+            "description": "处罚动作",
+            "default": "warn",
+            "options": [
+              "warn",
+              "recall",
+              "mute",
+              "kick"
+            ]
+          },
+          "mute_minutes": {
+            "type": "int",
+            "description": "action 为 mute 时的禁言分钟数",
+            "default": 0
+          },
+          "also_warn": {
+            "type": "bool",
+            "description": "同时 @警告",
+            "default": false
+          }
+        }
+      }
+    },
+    "default": [
+      {
+        "__template_key": "ladder_step",
+        "violation_index": 1,
+        "action": "warn",
+        "mute_minutes": 0,
+        "also_warn": false
+      },
+      {
+        "__template_key": "ladder_step",
+        "violation_index": 2,
+        "action": "mute",
+        "mute_minutes": 10,
+        "also_warn": true
+      },
+      {
+        "__template_key": "ladder_step",
+        "violation_index": 3,
+        "action": "mute",
+        "mute_minutes": 60,
+        "also_warn": true
+      },
+      {
+        "__template_key": "ladder_step",
+        "violation_index": 4,
+        "action": "kick",
+        "mute_minutes": 0,
+        "also_warn": false
+      }
+    ]
+  },
+  "ladder_mode": {
+    "type": "string",
+    "description": "规则与阶梯关系",
+    "default": "ladder_only",
+    "hint": "ladder_only=默认，像正常群管一样只按同日违规阶梯；max=取阶梯与规则动作中更严重者；rule_first=优先使用规则动作，规则无动作时回退阶梯。",
+    "options": [
+      "ladder_only",
+      "max",
+      "rule_first"
+    ]
+  },
+  "daily_reset_hour": {
+    "type": "int",
+    "description": "每日违规计数重置小时",
+    "default": 0,
+    "hint": "0–23，按 timezone 计算。"
+  },
+  "groups_enabled": {
+    "type": "list",
+    "description": "仅启用这些群",
+    "default": [],
+    "items": {
+      "type": "string"
+    },
+    "hint": "空=全部；非空时仅列表内群启用。"
+  },
+  "groups_disabled": {
+    "type": "list",
+    "description": "禁用这些群",
+    "default": [],
+    "items": {
+      "type": "string"
+    },
+    "hint": "优先于启用列表与 total switch。"
+  },
+  "group_overrides": {
+    "type": "template_list",
+    "description": "单群覆盖配置（可选）",
+    "hint": "对指定群覆盖全局设置。enabled/布尔项按值覆盖；数值项留空（或删除该键）表示继承全局默认；干跑（dry_run）默认开启，请谨慎关闭。",
+    "templates": {
+      "group_override": {
+        "name": "单群覆盖",
+        "display_item": "group_openid",
+        "items": {
+          "group_openid": {
+            "type": "string",
+            "description": "群 openid",
+            "default": ""
+          },
+          "enabled": {
+            "type": "bool",
+            "description": "本群审核开关",
+            "default": true
+          },
+          "dry_run": {
+            "type": "bool",
+            "description": "本群演练模式",
+            "default": true
+          },
+          "review_interval_seconds": {
+            "type": "int",
+            "description": "本群审核周期（秒，0=继承全局）",
+            "default": 0
+          },
+          "review_threshold": {
+            "type": "int",
+            "description": "本群一审置信度阈值（0=继承全局；范围 0-100）",
+            "default": 0
+          },
+          "enable_recall": {
+            "type": "bool",
+            "description": "本群允许撤回",
+            "default": true
+          },
+          "enable_mute": {
+            "type": "bool",
+            "description": "本群允许禁言",
+            "default": true
+          },
+          "enable_kick": {
+            "type": "bool",
+            "description": "本群允许踢出",
+            "default": true
+          }
+        }
+      }
+    },
+    "default": []
+  },
+  "audit_group_openid": {
+    "type": "string",
+    "description": "审计通知群 openid",
+    "default": "",
+    "hint": "可选；处罚摘要会以主动消息发送到该群，失败不影响主流程。"
+  },
+  "notify_on_permission_change": {
+    "type": "bool",
+    "description": "权限变化时通知审计群",
+    "default": true
+  },
+  "notify_on_circuit_break": {
+    "type": "bool",
+    "description": "熔断时通知审计群",
+    "default": true
+  },
+  "panel_auto_refresh_seconds": {
+    "type": "int",
+    "description": "面板自动刷新间隔（秒）",
+    "default": 10,
+    "hint": "0=关闭。"
+  },
+  "panel_records_page_size": {
+    "type": "int",
+    "description": "面板记录每页条数",
+    "default": 50,
+    "hint": "1–500。"
+  },
+  "panel_write_admin_users": {
+    "type": "list",
+    "description": "面板写操作管理员用户名白名单",
+    "default": [],
+    "items": {
+      "type": "string"
+    },
+    "hint": "空=所有已登录 Dashboard 用户；非空时仅这些用户名可执行写操作。"
+  }
+}

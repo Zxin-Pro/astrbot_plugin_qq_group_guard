@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>超绝群管理</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- 内联 SVG 图标 sprite：页面所有结构性图标均来自这里，无外部请求 -->
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="icon-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+    <symbol id="icon-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-9 9 9 9 0 0 1-6.36-2.64L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 9-9 9 9 0 0 1 6.36 2.64L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="icon-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="icon-x-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    <symbol id="icon-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="icon-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="icon-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+    <symbol id="icon-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="icon-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></symbol>
+    <symbol id="icon-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/><path d="M7 15h10"/></symbol>
+    <symbol id="icon-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+    <symbol id="icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+    <symbol id="icon-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon"><use href="#icon-shield-check"></use></svg>
+        </span>
+        <div class="brand-text">
+          <h1 id="page-title">超绝群管理</h1>
+          <p class="brand-sub">群消息审核 · 权限检测 · 自动处罚</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div id="status-badges" class="status-badges" aria-label="插件运行状态"></div>
+        <div class="topbar-actions">
+          <label class="auto-refresh" for="auto-refresh-toggle">
+            <span class="switch">
+              <input id="auto-refresh-toggle" class="switch-input" type="checkbox" role="switch">
+              <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="auto-refresh-text">自动刷新</span>
+            <span id="auto-refresh-hint" class="auto-refresh-hint"></span>
+          </label>
+          <button id="refresh-btn" class="btn btn-secondary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+            <span>刷新</span>
+          </button>
+          <button id="export-btn" class="btn btn-secondary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg>
+            <span>导出</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="fatal-banner" class="alert alert-error" role="alert" hidden></div>
+
+    <section class="stats-grid" id="stats-grid" aria-label="核心指标" aria-busy="true">
+      <article class="stat-card">
+        <p class="stat-label">待审消息</p>
+        <p class="stat-value" id="stat-pending"><span class="skeleton skeleton-value" aria-hidden="true"></span></p>
+        <p class="stat-sub" id="stat-pending-sub">等待审核</p>
+      </article>
+      <article class="stat-card">
+        <p class="stat-label">今日审核</p>
+        <p class="stat-value" id="stat-reviewed"><span class="skeleton skeleton-value" aria-hidden="true"></span></p>
+        <p class="stat-sub" id="stat-reviewed-sub">今日已审核</p>
+      </article>
+      <article class="stat-card">
+        <p class="stat-label">今日违规</p>
+        <p class="stat-value" id="stat-violations"><span class="skeleton skeleton-value" aria-hidden="true"></span></p>
+        <p class="stat-sub" id="stat-violations-sub">今日确认违规</p>
+      </article>
+      <article class="stat-card">
+        <p class="stat-label">今日处罚</p>
+        <p class="stat-value" id="stat-actions"><span class="skeleton skeleton-value" aria-hidden="true"></span></p>
+        <p class="stat-sub" id="stat-actions-sub">警告 / 撤回 / 禁言 / 踢出</p>
+      </article>
+      <article class="stat-card">
+        <p class="stat-label">LLM 成功率</p>
+        <p class="stat-value" id="stat-llm"><span class="skeleton skeleton-value" aria-hidden="true"></span></p>
+        <p class="stat-sub" id="stat-llm-sub">调用与失败情况</p>
+      </article>
+      <article class="stat-card">
+        <p class="stat-label">审核周期 / 下次倒计时</p>
+        <p class="stat-value" id="stat-interval"><span class="skeleton skeleton-value" aria-hidden="true"></span></p>
+        <p class="stat-sub" id="stat-interval-sub"><span data-countdown="labeled">—</span></p>
+      </article>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="管理面板功能">
+      <button class="tab" id="tab-overview" role="tab" type="button" aria-selected="true" aria-controls="panel-overview" tabindex="0" data-tab="overview">
+        <svg class="icon" aria-hidden="true"><use href="#icon-activity"></use></svg><span>总览</span>
+      </button>
+      <button class="tab" id="tab-groups" role="tab" type="button" aria-selected="false" aria-controls="panel-groups" tabindex="-1" data-tab="groups">
+        <svg class="icon" aria-hidden="true"><use href="#icon-users"></use></svg><span>群权限</span>
+      </button>
+      <button class="tab" id="tab-queue" role="tab" type="button" aria-selected="false" aria-controls="panel-queue" tabindex="-1" data-tab="queue">
+        <svg class="icon" aria-hidden="true"><use href="#icon-inbox"></use></svg><span>待审队列</span>
+      </button>
+      <button class="tab" id="tab-rules" role="tab" type="button" aria-selected="false" aria-controls="panel-rules" tabindex="-1" data-tab="rules">
+        <svg class="icon" aria-hidden="true"><use href="#icon-book"></use></svg><span>规则</span>
+      </button>
+      <button class="tab" id="tab-records" role="tab" type="button" aria-selected="false" aria-controls="panel-records" tabindex="-1" data-tab="records">
+        <svg class="icon" aria-hidden="true"><use href="#icon-history"></use></svg><span>记录</span>
+      </button>
+      <button class="tab" id="tab-settings" role="tab" type="button" aria-selected="false" aria-controls="panel-settings" tabindex="-1" data-tab="settings">
+        <svg class="icon" aria-hidden="true"><use href="#icon-sliders"></use></svg><span>设置</span>
+      </button>
+      <button class="tab" id="tab-test" role="tab" type="button" aria-selected="false" aria-controls="panel-test" tabindex="-1" data-tab="test">
+        <svg class="icon" aria-hidden="true"><use href="#icon-flask"></use></svg><span>测试判定</span>
+      </button>
+      <button class="tab" id="tab-logs" role="tab" type="button" aria-selected="false" aria-controls="panel-logs" tabindex="-1" data-tab="logs">
+        <svg class="icon" aria-hidden="true"><use href="#icon-terminal"></use></svg><span>日志</span>
+      </button>
+    </nav>
+
+    <main class="tabpanels">
+      <!-- 总览 -->
+      <section class="tabpanel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <div class="panel-head">
+          <div>
+            <h2>总览</h2>
+            <p class="panel-desc">插件运行状态、熔断保护与今日审核概览。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="run-now-btn" class="btn btn-primary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>
+              <span>立即审核一轮</span>
+            </button>
+          </div>
+        </div>
+        <div id="overview-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="overview-content" class="overview-grid" aria-busy="true"></div>
+        <section class="card stats7-card" aria-labelledby="stats7-title">
+          <div class="card-head">
+            <span class="card-icon" aria-hidden="true"><svg class="icon"><use href="#icon-activity"></use></svg></span>
+            <h3 id="stats7-title">近 7 天统计</h3>
+            <button id="stats7-refresh" class="btn btn-ghost btn-sm card-head-action" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+          <div id="stats7-error" class="alert alert-error" role="alert" hidden></div>
+          <div id="stats7-body" class="stats7-body"><p class="muted">加载中…</p></div>
+        </section>
+      </section>
+
+      <!-- 群权限 -->
+      <section class="tabpanel" id="panel-groups" role="tabpanel" aria-labelledby="tab-groups" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>群权限</h2>
+            <p class="panel-desc">查看机器人在各群的 6 项权限，必要时立即重新检测。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="groups-refresh" class="btn btn-secondary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+        </div>
+        <p id="groups-summary" class="list-summary"></p>
+        <div id="groups-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="groups-list" class="card-grid card-grid-groups"></div>
+      </section>
+
+      <!-- 待审队列 -->
+      <section class="tabpanel" id="panel-queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>待审队列</h2>
+            <p class="panel-desc">尚未送审的消息，按群筛选查看。</p>
+          </div>
+          <div class="panel-actions">
+            <div class="filter-field">
+              <label class="filter-label" for="queue-group">群筛选</label>
+              <select id="queue-group" class="select">
+                <option value="">全部群</option>
+              </select>
+            </div>
+            <button id="queue-refresh" class="btn btn-secondary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+        </div>
+        <p id="queue-summary" class="list-summary"></p>
+        <div id="queue-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="queue-list" class="card-grid card-grid-2"></div>
+      </section>
+
+      <!-- 规则 -->
+      <section class="tabpanel" id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>规则</h2>
+            <p class="panel-desc">管理违规判定规则，保存后下一轮审核立即生效。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="rules-refresh" class="btn btn-secondary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>刷新</span>
+            </button>
+            <button id="rules-restore-btn" class="btn btn-secondary" type="button" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#icon-undo"></use></svg>
+              <span>恢复内置模板</span>
+            </button>
+            <button id="rule-add-btn" class="btn btn-primary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+              <span>新增规则</span>
+            </button>
+          </div>
+        </div>
+        <p class="hint-box hint-info">
+          <svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg>
+          <span>默认的阶梯处罚模式下，规则里的动作仅在 ladder_mode 改为 max 或 rule_first 时参与处罚；规则本身始终决定“是否违规”。</span>
+        </p>
+        <p id="rules-summary" class="list-summary"></p>
+        <div id="rules-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="rules-list" class="card-grid card-grid-2"></div>
+      </section>
+
+      <!-- 记录 -->
+      <section class="tabpanel" id="panel-records" role="tabpanel" aria-labelledby="tab-records" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>记录</h2>
+            <p class="panel-desc">审核与处罚记录；仍可撤销的处罚可在此直接撤销。</p>
+          </div>
+          <div class="panel-actions">
+            <div class="filter-field">
+              <label class="filter-label" for="records-group">群筛选</label>
+              <select id="records-group" class="select">
+                <option value="">全部群</option>
+              </select>
+            </div>
+            <button id="records-refresh" class="btn btn-secondary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+        </div>
+        <p id="records-summary" class="list-summary"></p>
+        <div id="records-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="records-list" class="card-grid card-grid-2"></div>
+        <div class="load-more-wrap">
+          <button id="records-more" class="btn btn-secondary" type="button" hidden>加载更多</button>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="tabpanel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>设置</h2>
+            <p class="panel-desc">修改白名单内可在线调整的配置项，保存后即时生效。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="settings-save" class="btn btn-primary" type="submit" form="settings-form">
+              <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
+              <span id="settings-save-label">保存设置</span>
+            </button>
+          </div>
+        </div>
+        <div id="settings-error" class="alert alert-error" role="alert" hidden></div>
+        <form id="settings-form" class="settings-form" novalidate></form>
+      </section>
+
+      <!-- 测试判定 -->
+      <section class="tabpanel" id="panel-test" role="tabpanel" aria-labelledby="tab-test" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>测试判定</h2>
+            <p class="panel-desc">输入一段消息文本，模拟完整的一审 / 二审判定流程，不会执行任何处罚。</p>
+          </div>
+        </div>
+        <form id="test-form" class="card form-card" novalidate>
+          <div class="form-field">
+            <label for="test-text">待测消息内容 <span class="required-mark" aria-hidden="true">*</span></label>
+            <textarea id="test-text" class="textarea" rows="5" maxlength="5000" placeholder="输入要测试的群消息文本…" aria-required="true" aria-describedby="test-text-hint test-text-error"></textarea>
+            <p class="field-hint" id="test-text-hint">仅用于模拟判定，不写入队列、不执行处罚。</p>
+            <p class="field-error" id="test-text-error" role="alert" hidden></p>
+          </div>
+          <div class="form-field">
+            <label for="test-group">测试群（可选）</label>
+            <select id="test-group" class="select">
+              <option value="">不指定群（使用全局配置）</option>
+            </select>
+            <p class="field-hint">选择群后按该群生效的规则与覆盖配置进行模拟。</p>
+          </div>
+          <div class="form-actions">
+            <button id="test-submit" class="btn btn-primary" type="submit">
+              <svg class="icon" aria-hidden="true"><use href="#icon-flask"></use></svg>
+              <span id="test-submit-label">开始测试</span>
+            </button>
+          </div>
+        </form>
+        <div id="test-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="test-result" class="test-result" hidden></div>
+      </section>
+
+      <!-- 日志 -->
+      <section class="tabpanel" id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>日志</h2>
+            <p class="panel-desc">最近 200 条插件运行日志（[QQGroupGuard]），自动滚动到最新一行。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="logs-refresh" class="btn btn-secondary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+        </div>
+        <p id="logs-summary" class="list-summary"></p>
+        <div id="logs-error" class="alert alert-error" role="alert" hidden></div>
+        <pre id="logs-pre" class="log-view" tabindex="0" aria-label="插件运行日志"></pre>
+        <div id="logs-empty" class="empty-state" hidden></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>超绝群管理 · AstrBot 插件管理面板</p>
+      <p>数据仅通过 AstrBot 插件 API 在本机传输，页面不加载任何外部资源。</p>
+    </footer>
+  </div>
+
+  <!-- 规则编辑对话框 -->
+  <dialog id="rule-dialog" class="dialog dialog-lg" aria-labelledby="rule-dialog-title" aria-describedby="rule-dialog-desc">
+    <form id="rule-form" class="dialog-body" novalidate>
+      <div class="dialog-head">
+        <h2 id="rule-dialog-title">编辑规则</h2>
+        <button id="rule-dialog-close" class="icon-btn" type="button" aria-label="关闭规则编辑对话框">
+          <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
+      <p id="rule-dialog-desc" class="dialog-desc">以 JSON 格式编辑单条规则，保存前会实时校验语法与字段；保存时会保留 __template_key 等附加字段。可用字段：id、name、category、description、include_examples、exclude_examples、keywords、regex_patterns、extra_instruction、min_confidence、match_types、severity、actions、enabled。</p>
+      <div id="rule-dialog-error" class="alert alert-error" role="alert" hidden></div>
+      <div class="form-field">
+        <label for="rule-json">规则 JSON</label>
+        <textarea id="rule-json" class="textarea code-input" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button id="rule-cancel-btn" class="btn btn-secondary" type="button">取消</button>
+        <button id="rule-save-btn" class="btn btn-primary" type="submit"><span id="rule-save-label">保存规则</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 通用确认对话框 -->
+  <dialog id="confirm-dialog" class="dialog dialog-sm" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <h2 id="confirm-title">确认操作</h2>
+        <button id="confirm-close" class="icon-btn" type="button" aria-label="关闭确认对话框">
+          <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
+      <p id="confirm-message" class="dialog-message"></p>
+      <div id="confirm-select-wrap" class="form-field" hidden>
+        <label for="confirm-select" id="confirm-select-label">选择群</label>
+        <select id="confirm-select" class="select"></select>
+      </div>
+      <div class="dialog-actions">
+        <button id="confirm-cancel-btn" class="btn btn-secondary" type="button">取消</button>
+        <button id="confirm-ok-btn" class="btn btn-primary" type="button">确认</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast 区域（aria-live，屏幕阅读器可感知） -->
+  <div id="toast-region" class="toast-region" role="region" aria-label="操作提示" aria-live="polite" aria-relevant="additions"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
