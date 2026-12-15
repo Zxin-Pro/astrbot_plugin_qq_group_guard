@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,7 @@ def test_required_defaults_match_prompt():
     assert DEFAULT_CONFIG["kick_min_confidence"] == 97
     assert DEFAULT_CONFIG["tier_warn_max_confidence"] == 92
     assert DEFAULT_CONFIG["tier_mute_max_confidence"] == 96
-    assert PLUGIN_VERSION == "1.0.2"
+    assert PLUGIN_VERSION == "1.0.3"
 
 
 def test_builtin_rules_default_disabled_and_six():
@@ -84,3 +85,18 @@ def test_config_schema_is_valid_json_and_sensitive_keys_not_in_whitelist():
     assert "secret" not in SETTINGS_SPEC and "token" not in SETTINGS_SPEC
     for key in ("panel_write_admin_users", "rules", "ladder", "group_overrides", "exempt_member_openids"):
         assert key in raw
+
+
+def test_metadata_views_compatible_with_astrbot_430_viewspec():
+    """AstrBot 4.30.x 的 ViewSpec(extra='forbid') 只允许 name/target/title/description/version/actions。
+
+    之前 metadata.yaml 的 views[].icon 会导致插件安装时报
+    pydantic ValidationError: icon Extra inputs are not permitted。
+    """
+    path = Path(__file__).resolve().parents[1] / "metadata.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert "icon:" not in text
+    assert "name: panel" in text
+    assert "target: plugin_page" in text
+    match = re.search(r'^version:\s*"?([^"\n]+)"?', text, re.M)
+    assert match is not None and match.group(1).strip() == PLUGIN_VERSION

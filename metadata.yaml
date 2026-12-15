@@ -1,6 +1,6 @@
 name: astrbot_plugin_qq_group_guard
 author: Zxin-Pro
-version: "1.0.2"
+version: "1.0.3"
 desc: 超绝群管理 —— QQ 官方机器人群聊插件：群权限检测、全量消息缓存、定时 LLM 审核与自动处罚。
 display_name: 超绝群管理
 repo: https://github.com/Zxin-Pro/astrbot_plugin_qq_group_guard
@@ -8,9 +8,11 @@ support_platforms:
   - qq_official
   - qq_official_webhook
 astrbot_version: ">=4.16,<5"
+# 注意：AstrBot 4.30.x 的 ViewSpec (extra="forbid") 只允许
+# name / target / title / description / version / actions，不能写 icon 字段，
+# 否则插件安装时会报 pydantic ValidationError。
 views:
   - name: panel
     target: plugin_page
     title: 超绝群管理
     description: 群权限、待审队列、规则、处罚记录与运行设置
-    icon: views/panel/icon.svg
