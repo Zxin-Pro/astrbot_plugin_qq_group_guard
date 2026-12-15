@@ -2111,6 +2111,14 @@ function buildRecordCard(record) {
   }
   card.appendChild(meta);
 
+  const messageText = safeString(rec.text).trim();
+  if (messageText) {
+    const msgBox = createEl('div', { className: 'record-msg' });
+    msgBox.appendChild(createEl('span', { className: 'record-msg-label', text: '消息内容' }));
+    msgBox.appendChild(createEl('p', { className: 'record-msg-text', text: messageText }));
+    card.appendChild(msgBox);
+  }
+
   const resultBox = createEl('div', { className: 'record-result' });
   if (isReview) {
     resultBox.appendChild(createEl('span', { className: 'record-result-title', text: '处理结果' }));

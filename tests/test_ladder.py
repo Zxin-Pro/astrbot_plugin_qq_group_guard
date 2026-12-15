@@ -304,6 +304,7 @@ async def test_dry_run_never_calls_any_write_api(tmp_path):
     assert rec["revocable"] is False
     assert api.calls == []
     assert rec["record_type"] == "punish"
+    assert rec["text"] == "你是傻逼"
 
 
 @pytest.mark.asyncio

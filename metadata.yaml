@@ -1,6 +1,6 @@
 name: astrbot_plugin_qq_group_guard
 author: Zxin-Pro
-version: "1.0.8"
+version: "1.0.9"
 desc: 超绝群管理 —— QQ 官方机器人群聊插件：群权限检测、全量消息缓存、定时 LLM 审核与自动处罚。
 display_name: 超绝群管理
 repo: https://github.com/Zxin-Pro/astrbot_plugin_qq_group_guard

@@ -228,3 +228,28 @@ async def test_unreviewable_pending_is_closed_not_left_in_queue(plugin, monkeypa
     assert buf.get("m-ok").status == "reviewed"
     assert buf.pending_records() == []
     assert plugin.buffers.pending_count(gid) == 0
+
+
+@pytest.mark.asyncio
+async def test_review_record_includes_message_text(plugin):
+    """审核记录需带被审核消息原文，方便面板记录页直接查看。"""
+    from astrbot_plugin_qq_group_guard.judge import CandidateResult
+
+    gid = "G87654321"
+    rec = _record("m-text", gid=gid, text="这是一条被审核的消息")
+    result = CandidateResult(
+        message_id="m-text",
+        verdict="normal",
+        stage1_verdict="violation",
+        rule_id="ad",
+        confidence=62.0,
+        reason="误判",
+        reason_code="gate",
+    )
+    await plugin._write_review_record(
+        rec, result, plugin._global_config(), plugin.config["rules"], 1_800_000_100.0
+    )
+    records, total = plugin.record_store.list_records(None, limit=10, offset=0)
+    assert total == 1
+    assert records[0]["record_type"] == "review"
+    assert records[0]["text"] == "这是一条被审核的消息"

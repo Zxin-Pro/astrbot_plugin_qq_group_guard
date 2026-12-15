@@ -1627,6 +1627,32 @@ textarea[aria-invalid="true"] {
   color: var(--text);
 }
 
+.record-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border-left: 2px solid var(--primary-border);
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.record-msg-label {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.record-msg-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
 .record-result {
   display: flex;
   flex-direction: column;

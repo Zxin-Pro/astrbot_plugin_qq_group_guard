@@ -744,6 +744,10 @@ class Punisher:
             "merged_message_ids": [str(v.get("message_id") or "") for v in cluster],
             "sender_openid": user,
             "nickname": str(rep.get("nickname") or ""),
+            "text": str(rep.get("text") or ""),
+            "merged_texts": [
+                str(v.get("text") or "") for v in cluster if str(v.get("text") or "")
+            ][:10],
             "rule_id": rule_id,
             "rule_name": rule_name,
             "confidence": confidence,

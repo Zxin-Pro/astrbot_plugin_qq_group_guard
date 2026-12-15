@@ -751,6 +751,7 @@ class QQGroupGuardPlugin(Star):
             "message_id": record.message_id,
             "sender_openid": record.sender_openid,
             "nickname": record.nickname,
+            "text": record.text or "",
             "rule_id": result.rule_id,
             "rule_name": str((rule or {}).get("name") or ""),
             "confidence": float(result.confidence or 0.0),
