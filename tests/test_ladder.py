@@ -494,3 +494,43 @@ async def test_revoke_mute_calls_unmute_and_marks_record(tmp_path):
     assert updated["revoked"] is True and updated["revocable"] is False
     unmute_calls = [c for c in api.calls if c[0] == "unmute_member"]
     assert unmute_calls and unmute_calls[0][1:] == (GID, "u1")
+
+@pytest.mark.asyncio
+async def test_recall_ladder_step_runs_below_tier_warn_confidence(tmp_path):
+    ladder = [{"violation_index": 1, "action": "recall", "mute_minutes": 0, "also_warn": False}]
+    punisher, api, _perms, _cfg, _registry, _clock, _notes = _punisher(
+        tmp_path, overrides={"enable_recall": True, "dry_run": False, "ladder": ladder}
+    )
+    rec = (await punisher.process_violations(GID, [_violation("m1", "u1", confidence=88)]))[0]
+    assert rec["results"]["recall"] == "ok"
+    assert ("recall_message", GID, "m1") in api.calls
+    assert rec["actions"]["recall"] is True
+
+
+@pytest.mark.asyncio
+async def test_record_store_prune_deletes_expired_files_and_records(tmp_path):
+    store = RecordStore(tmp_path, TZ, retention_days=2)
+    day_old = day_key_for(NOW - 5 * 86400, TZ, 0)
+    old_file = tmp_path / f"audit_{day_old}.jsonl"
+    old_file.write_text("{}\n", encoding="utf-8")
+    await store.add(
+        {
+            "record_id": "rec_old_1",
+            "record_type": "punish",
+            "group_openid": GID,
+            "ts_epoch": NOW - 5 * 86400,
+        }
+    )
+    await store.add(
+        {
+            "record_id": "rec_new_1",
+            "record_type": "punish",
+            "group_openid": GID,
+            "ts_epoch": NOW,
+        }
+    )
+    removed = await store.prune(NOW)
+    assert removed == 1
+    assert not old_file.exists()
+    assert store.get("rec_old_1") is None
+    assert store.get("rec_new_1") is not None

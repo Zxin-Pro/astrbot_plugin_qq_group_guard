@@ -315,3 +315,58 @@ async def test_window_prompt_includes_attachments_hints_and_passes_image_urls():
     assert msg["attachments"][0]["type"] == "image"
     assert msg["attachments"][1]["type"] == "file"
     assert msg["hint_rules"] == ["insult"]
+
+@pytest.mark.asyncio
+async def test_non_text_attachment_violation_accepts_descriptive_evidence():
+    stage1 = json.dumps(
+        {
+            "violations": [
+                {
+                    "message_id": "m1",
+                    "rule_id": "insult",
+                    "confidence": 90,
+                    "evidence": "图片里是赌博网站二维码",
+                    "reason": "赌博广告",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    stage2 = _stage2(uphold=True, confidence=91, evidence="截图写着赌博下注链接")
+    engine, calls = _make_engine([stage1], [stage2])
+    candidate = {
+        **_candidate("[非文本消息：图片]", "m1"),
+        "attachments": [
+            {
+                "content_type": "image/png",
+                "filename": "ad.png",
+                "url": "https://example.com/ad.png",
+            }
+        ],
+    }
+    result = (await engine.evaluate_batch([candidate], [], [RULE], _config()))["m1"]
+    assert result.is_violation is True
+    assert result.reason_code == "violation"
+    assert result.confidence == 90
+    assert calls["stage2"] == 1
+
+
+@pytest.mark.asyncio
+async def test_violations_format_unlisted_is_normal_not_missing_result():
+    engine, _ = _make_engine([json.dumps({"violations": []})])
+    result = (
+        await engine.evaluate_batch([_candidate()], [], [RULE], _config(second_review=False))
+    )["m1"]
+    assert result.verdict == "normal"
+    assert result.reason_code == "normal"
+    assert result.reason == ""
+
+
+@pytest.mark.asyncio
+async def test_legacy_results_format_omitted_id_still_marks_missing_result():
+    engine, _ = _make_engine([json.dumps({"results": []})])
+    result = (
+        await engine.evaluate_batch([_candidate()], [], [RULE], _config(second_review=False))
+    )["m1"]
+    assert result.verdict == "normal"
+    assert result.reason_code == "missing_result"

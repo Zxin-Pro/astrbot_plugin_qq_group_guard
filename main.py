@@ -11,7 +11,6 @@ import contextlib
 import copy
 import functools
 import inspect
-import json
 import re
 import time
 from datetime import datetime
@@ -34,12 +33,11 @@ from .defaults import (
     coerce_setting_value,
     setting_description,
 )
-from .judge import CandidateResult, JudgeEngine, JudgeError
+from .judge import CandidateResult, JudgeEngine
 from .logs import RingLogHandler, attach_ring_handler, detach_ring_handler
 from .permission import (
     PermissionManager,
     build_permission_hint,
-    format_status,
     panel_permissions,
 )
 from .punish import Punisher
@@ -51,7 +49,6 @@ from .rules import (
     get_enabled_rules,
     is_group_enabled,
     normalize_rules,
-    rule_action_summary,
     with_defaults,
 )
 from .stats import StatsManager
@@ -69,22 +66,6 @@ from .store import (
 OPENID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 RECORD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,80}$")
 SENSITIVE_KEY_RE = re.compile(r"(secret|token|password|appid|api[_-]?key|access[_-]?key)", re.I)
-PLUGIN_COMMANDS = (
-    "群管状态",
-    "群管检测",
-    "群管规则",
-    "群管测试",
-    "群管开启",
-    "群管关闭",
-    "群管记录",
-    "群管撤销",
-    "群管演练",
-    "群管快审",
-)
-_BOOL_ON = {"on", "true", "1", "yes", "enable", "开启", "开"}
-_BOOL_OFF = {"off", "false", "0", "no", "disable", "关闭", "关"}
-
-
 class _ApiError(Exception):
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(message)
@@ -498,6 +479,8 @@ class QQGroupGuardPlugin(Star):
             self.violation_store.prune(
                 retention, datetime.fromtimestamp(now, self._tz).date()
             )
+            self.record_store.retention_days = retention
+            await self.record_store.prune(now)
         self._tasks = [
             asyncio.create_task(self._review_loop(), name="qqgg-review"),
             asyncio.create_task(self._permission_loop(), name="qqgg-permission"),
@@ -544,17 +527,6 @@ class QQGroupGuardPlugin(Star):
         logger.info("[QQGroupGuard] 插件已停止，缓冲区与计数已落盘")
 
     # ---------------------------------------------------------------- message
-    def _is_plugin_command(self, event: AstrMessageEvent) -> bool:
-        text = str(getattr(event, "message_str", "") or "").strip()
-        text = re.sub(r"^[/／]\s*", "", text)
-        for name in PLUGIN_COMMANDS:
-            if text == name:
-                return True
-            for sep in (" ", "\t", "：", ":"):
-                if text.startswith(name + sep):
-                    return True
-        return False
-
     @filter.event_message_type(filter.EventMessageType.ALL)
     @filter.platform_adapter_type(
         filter.PlatformAdapterType.QQOFFICIAL | filter.PlatformAdapterType.QQOFFICIAL_WEBHOOK
@@ -575,8 +547,6 @@ class QQGroupGuardPlugin(Star):
             except Exception:
                 platform_id = ""
             self._ensure_group(group_openid, platform_id)
-            if self._is_plugin_command(event):
-                return
             cfg = self._group_cfg(group_openid)
             record = extract_message(
                 event,
@@ -882,7 +852,10 @@ class QQGroupGuardPlugin(Star):
                             verdict="normal",
                             reason=result.reason_code or "normal",
                         )
-                        await self._write_review_record(record, result, cfg, rules, now)
+                        # 正常放行不逐条落盘（否则审计记录会被放行消息淹没）；
+                        # 仅保留「一审判违规、最终被门控拦下」的近似误判记录，便于复盘。
+                        if result.stage1_verdict == "violation":
+                            await self._write_review_record(record, result, cfg, rules, now)
 
             if violations:
                 violation_ids = [item["message_id"] for item in violations]
@@ -957,6 +930,8 @@ class QQGroupGuardPlugin(Star):
                     retention, datetime.fromtimestamp(now, self._tz).date()
                 )
                 self.record_store.retention_days = retention
+                with contextlib.suppress(Exception):
+                    await self.record_store.prune(now)
                 savers = (
                     ("群注册表", self.registry.save()),
                     ("违规计数", self.violation_store.save()),
@@ -1009,299 +984,6 @@ class QQGroupGuardPlugin(Star):
                 logger.warning(f"[QQGroupGuard] 快审循环异常（将继续运行）: {exc}", exc_info=True)
                 await asyncio.sleep(5)
 
-    # -------------------------------------------------------------- commands
-    def _command_arg(self, event: AstrMessageEvent, command: str) -> str:
-        text = str(getattr(event, "message_str", "") or "").strip()
-        text = re.sub(r"^[/／]\s*", "", text)
-        if text.startswith(command):
-            text = text[len(command) :].lstrip(" \t:：")
-        return text.strip()
-
-    def _event_group_id(self, event: AstrMessageEvent) -> str:
-        try:
-            group_openid = str(event.get_group_id() or "").strip()
-        except Exception:
-            group_openid = ""
-        if not group_openid:
-            raise ValueError("请在群聊中使用该指令")
-        self._ensure_group(group_openid, str(getattr(event, "get_platform_id", lambda: "")() or ""))
-        return group_openid
-
-    def _event_is_admin(self, event: AstrMessageEvent) -> bool:
-        try:
-            if event.is_admin():
-                return True
-        except Exception:
-            pass
-        try:
-            raw = getattr(getattr(event, "message_obj", None), "raw_message", None)
-            raw_data = getattr(raw, "raw_data", None)
-            if isinstance(raw_data, dict):
-                author = raw_data.get("author")
-                if isinstance(author, dict) and str(author.get("member_role") or "").lower() in ("admin", "owner"):
-                    return True
-            author_obj = getattr(raw, "author", None)
-            if str(getattr(author_obj, "member_role", "") or "").lower() in ("admin", "owner"):
-                return True
-        except Exception:
-            pass
-        return False
-
-    def _parse_on_off(self, arg: str) -> bool | None:
-        value = str(arg or "").strip().lower()
-        if value in _BOOL_ON:
-            return True
-        if value in _BOOL_OFF:
-            return False
-        return None
-
-    @filter.command("群管状态")
-    async def cmd_status(self, event: AstrMessageEvent):
-        try:
-            group_openid = self._event_group_id(event)
-            global_cfg = self._global_config()
-            cfg = effective_config(global_cfg, group_openid)
-            rec = self.registry.get(group_openid)
-            rules_total = len(normalize_rules(global_cfg.get("rules"), strict=False))
-            rules_enabled = len(get_enabled_rules(global_cfg))
-            lines = [
-                format_status(rec, group_openid),
-                "",
-                f"审核开关：{'开启' if bool(cfg.get('enabled')) else '关闭'}",
-                f"演练模式（dry_run）：{'开启' if bool(cfg.get('dry_run', True)) else '关闭'}",
-                f"待审消息：{self.buffers.pending_count(group_openid)} 条",
-                f"启用规则：{rules_enabled} / {rules_total}",
-                f"快审通道：{'开启' if bool(cfg.get('fast_scan_enabled')) else '关闭'}",
-            ]
-            text = "\n".join(lines)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管状态 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    @filter.command("群管检测")
-    async def cmd_check(self, event: AstrMessageEvent):
-        try:
-            group_openid = self._event_group_id(event)
-            rec = await self.permissions.refresh_group(
-                group_openid, force=True, ignore_backoff=True
-            )
-            await self.registry.save()
-            text = format_status(rec, group_openid)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管检测 执行失败: {exc}")
-            text = f"权限检测失败：{exc}"
-        yield event.plain_result(text)
-
-    @filter.command("群管规则")
-    async def cmd_rules(self, event: AstrMessageEvent):
-        try:
-            rules = get_enabled_rules(self._global_config())
-            if not rules:
-                text = "当前没有启用的审核规则。请在插件配置或管理面板中启用/添加规则。"
-            else:
-                lines = [f"已启用规则（{len(rules)} 条）："]
-                for index, rule in enumerate(rules, start=1):
-                    lines.append(
-                        f"{index}. {rule.get('name')}（{rule.get('id')}）— "
-                        f"{rule_action_summary(rule)}"
-                    )
-                text = "\n".join(lines)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管规则 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    def _format_judge_result(self, result: dict) -> str:
-        final = result.get("final") or {}
-        verdict = "违规" if final.get("is_violation") else (
-            "不确定" if str(final.get("stage1_verdict") or "") == "uncertain" else "正常"
-        )
-        lines = [
-            f"【测试判定】{verdict}（{final.get('reason_code') or 'normal'}）",
-            f"置信度：{final.get('confidence', 0)}  规则：{final.get('rule_id') or '无'}",
-            f"证据：{final.get('evidence') or '无'}",
-            f"原因：{final.get('reason') or '无'}",
-            "一审：" + json.dumps(result.get("stage1"), ensure_ascii=False),
-            "二审：" + (
-                json.dumps(result.get("stage2"), ensure_ascii=False)
-                if result.get("stage2") is not None
-                else "未进入二审或未开启"
-            ),
-        ]
-        text = "\n".join(lines)
-        return text[:3500]
-
-    @filter.command("群管测试")
-    async def cmd_test(self, event: AstrMessageEvent):
-        try:
-            group_openid = self._event_group_id(event)
-            text_arg = self._command_arg(event, "群管测试")
-            if not text_arg:
-                reply = "用法：/群管测试 <文本>"
-            else:
-                rules = get_enabled_rules(self._global_config())
-                if not rules:
-                    reply = "尚未启用任何审核规则，无法测试。"
-                else:
-                    cfg = self._group_cfg(group_openid)
-                    result = await self.judge_engine.judge_single(
-                        text_arg,
-                        rules,
-                        cfg,
-                        nickname=event.get_sender_name() or "测试用户",
-                        role="member",
-                    )
-                    reply = self._format_judge_result(result)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管测试 执行失败: {exc}")
-            reply = f"测试判定失败：{exc}"
-        yield event.plain_result(reply)
-
-    async def _command_set_group_enabled(self, event: AstrMessageEvent, enabled: bool) -> str:
-        group_openid = self._event_group_id(event)
-        if not self._event_is_admin(event):
-            return "无权限：该指令需要群管理员/群主或 AstrBot 管理员权限。"
-        await self._set_group_enabled(group_openid, enabled)
-        global_cfg = self._global_config()
-        effective = is_group_enabled(global_cfg, group_openid)
-        if enabled:
-            if effective:
-                return "已开启本群审核。"
-            return "已写入开启配置，但该群当前仍为关闭状态（受插件总开关或 group_overrides 覆盖影响），请检查配置。"
-        return "已关闭本群审核。"
-
-    @filter.command("群管开启")
-    async def cmd_enable(self, event: AstrMessageEvent):
-        try:
-            text = await self._command_set_group_enabled(event, True)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管开启 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    @filter.command("群管关闭")
-    async def cmd_disable(self, event: AstrMessageEvent):
-        try:
-            text = await self._command_set_group_enabled(event, False)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管关闭 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    def _record_summary(self, rec: dict) -> str:
-        results = rec.get("results") or {}
-        actions = rec.get("actions") or {}
-        parts: list[str] = []
-        if results.get("recall") in ("ok", "dry_run") or actions.get("recall"):
-            parts.append("撤回")
-        if results.get("mute") in ("ok", "dry_run") or int(actions.get("mute_minutes") or 0) > 0:
-            minutes = int(actions.get("mute_minutes") or 0)
-            parts.append(f"禁言 {minutes} 分钟" if minutes else "禁言")
-        if results.get("kick") in ("ok", "dry_run") or actions.get("kick"):
-            parts.append("移出群聊")
-        if results.get("warn") in ("ok", "ok_text_fallback", "ok_proactive", "dry_run") or actions.get("warn"):
-            parts.append("警告")
-        if not parts:
-            parts.append("未执行")
-        summary = " + ".join(parts)
-        if rec.get("dry_run"):
-            summary = "演练：" + summary
-        return summary
-
-    @filter.command("群管记录")
-    async def cmd_records(self, event: AstrMessageEvent):
-        try:
-            group_openid = self._event_group_id(event)
-            arg = self._command_arg(event, "群管记录")
-            try:
-                count = int(arg) if arg else 10
-            except ValueError:
-                count = 10
-            count = max(1, min(50, count))
-            records, _ = self.record_store.list_records(group_openid, limit=200, offset=0)
-            punish = [
-                rec for rec in records
-                if str(rec.get("record_type") or "punish") == "punish"
-            ][:count]
-            if not punish:
-                text = "暂无处罚记录。"
-            else:
-                lines = [f"最近 {len(punish)} 条处罚记录："]
-                for index, rec in enumerate(punish, start=1):
-                    lines.append(
-                        f"{index}. {rec.get('ts') or ''} | {rec.get('nickname') or rec.get('sender_openid')} | "
-                        f"{rec.get('rule_name') or rec.get('rule_id') or '未命名规则'} | "
-                        f"{self._record_summary(rec)} | 记录 {rec.get('record_id')}"
-                    )
-                text = "\n".join(lines)
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管记录 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    @filter.command("群管撤销")
-    async def cmd_revoke(self, event: AstrMessageEvent):
-        try:
-            self._event_group_id(event)
-            if not self._event_is_admin(event):
-                text = "无权限：该指令需要群管理员/群主或 AstrBot 管理员权限。"
-            else:
-                record_id = self._command_arg(event, "群管撤销")
-                if not record_id:
-                    text = "用法：/群管撤销 <record_id>"
-                elif not RECORD_ID_RE.fullmatch(record_id):
-                    text = "record_id 格式不正确。"
-                else:
-                    try:
-                        rec = await self.punisher.revoke_record(record_id)
-                        text = (
-                            "已标记撤销（该记录为演练记录，未实际禁言）。"
-                            if rec.get("dry_run")
-                            else f"已撤销禁言：{record_id}"
-                        )
-                    except LookupError as exc:
-                        text = f"记录不存在：{record_id}"
-                    except (ValueError, PermissionError) as exc:
-                        text = f"撤销失败：{exc}"
-                    except QQAPIError as exc:
-                        text = f"撤销失败（QQ API）：{exc}"
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管撤销 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    async def _command_toggle_flag(self, event: AstrMessageEvent, command: str, key: str) -> str:
-        self._event_group_id(event)
-        if not self._event_is_admin(event):
-            return "无权限：该指令需要群管理员/群主或 AstrBot 管理员权限。"
-        arg = self._command_arg(event, command)
-        value = self._parse_on_off(arg)
-        if value is None:
-            return f"用法：/{command} on|off"
-        self.config[key] = value
-        await self._save_config()
-        label = "演练模式（dry_run）" if key == "dry_run" else "快审通道（fast_scan_enabled）"
-        return f"{label}已{'开启' if value else '关闭'}。"
-
-    @filter.command("群管演练")
-    async def cmd_dry_run(self, event: AstrMessageEvent):
-        try:
-            text = await self._command_toggle_flag(event, "群管演练", "dry_run")
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管演练 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
-    @filter.command("群管快审")
-    async def cmd_fast_scan(self, event: AstrMessageEvent):
-        try:
-            text = await self._command_toggle_flag(event, "群管快审", "fast_scan_enabled")
-        except Exception as exc:
-            logger.warning(f"[QQGroupGuard] /群管快审 执行失败: {exc}")
-            text = f"执行失败：{exc}"
-        yield event.plain_result(text)
-
     # -------------------------------------------------------------- panel auth
     def _current_username(self) -> str:
         try:
@@ -1311,6 +993,10 @@ class QQGroupGuardPlugin(Star):
         if not isinstance(username, str) or not username.strip():
             raise _ApiError(401, "未登录或登录已过期")
         return username.strip()
+
+    def _require_read(self) -> str:
+        """面板读接口也要求已登录（写接口另需写白名单）。"""
+        return self._current_username()
 
     def _require_write(self) -> str:
         username = self._current_username()
@@ -1459,6 +1145,8 @@ class QQGroupGuardPlugin(Star):
         rules = normalize_rules(cfg.get("rules"), strict=False)
         enabled_rules = [rule for rule in rules if rule.get("enabled")]
         llm_available, llm_error = await self._llm_status()
+        if not llm_error and self._llm_last_error:
+            llm_error = f"最近一次 LLM 调用失败：{self._llm_last_error}"
         last_review = max(self._last_review_at.values()) if self._last_review_at else 0.0
         next_review = self._next_review_in_seconds(now)
         statuses = self.punisher.circuit.all_open(now)
@@ -1512,10 +1200,12 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_overview(self):
+        self._require_read()
         return await self._overview_data()
 
     @panel_api
     async def api_groups(self):
+        self._require_read()
         return self._groups_data()
 
     @panel_api
@@ -1553,6 +1243,7 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_queue(self):
+        self._require_read()
         group_openid = str(request.query.get("group_openid", "") or "").strip()
         if group_openid:
             group_openid = self._validate_group_id(group_openid)
@@ -1596,6 +1287,7 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_records(self):
+        self._require_read()
         group_openid = str(request.query.get("group_openid", "") or "").strip()
         if group_openid:
             group_openid = self._validate_group_id(group_openid)
@@ -1626,6 +1318,7 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_rules_get(self):
+        self._require_read()
         cfg = self._global_config()
         return {
             "rules": normalize_rules(cfg.get("rules"), strict=False),
@@ -1657,6 +1350,7 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_settings_get(self):
+        self._require_read()
         return self._settings_payload()
 
     @panel_api
@@ -1729,6 +1423,7 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_stats(self):
+        self._require_read()
         days = self._int_query("days", 7, 1, 366)
         return {
             "days": self.stats.get_range(days),
@@ -1738,12 +1433,14 @@ class QQGroupGuardPlugin(Star):
 
     @panel_api
     async def api_logs(self):
+        self._require_read()
         limit = self._int_query("limit", 200, 1, 500)
         logs = self._ring_handler.get_logs(limit)
         return {"logs": logs, "count": len(logs)}
 
     @panel_api
     async def api_export(self):
+        self._require_read()
         cfg = self._global_config()
         now = time.time()
         retention = max(1, min(366, int(cfg.get("data_retention_days") or 30)))
@@ -1770,7 +1467,15 @@ class QQGroupGuardPlugin(Star):
             if enabled_list and group_openid not in enabled_list:
                 enabled_list.append(group_openid)
         else:
+            was_whitelist = bool(enabled_list)
             enabled_list = [item for item in enabled_list if item != group_openid]
+            if was_whitelist and not enabled_list:
+                # groups_enabled 是白名单：清空后会退化成「所有群默认开启」。
+                # 关闭最后一个白名单群时，把已登记的其他群全部写入禁用名单保持原语义。
+                for rec in self.registry.all():
+                    gid = str(rec.get("group_openid") or "")
+                    if gid and gid not in disabled_list:
+                        disabled_list.append(gid)
             if group_openid not in disabled_list:
                 disabled_list.append(group_openid)
         self.config["groups_enabled"] = enabled_list

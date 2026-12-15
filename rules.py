@@ -407,13 +407,6 @@ def describe_action_plan(plan: ActionPlan, *, include_recall: bool = False) -> s
     return " + ".join(parts)
 
 
-def rule_action_summary(rule: dict) -> str:
-    plan = plan_from_rule(rule, {})
-    if not plan.has_any():
-        return "仅判定（无动作）"
-    return describe_action_plan(plan)
-
-
 def get_group_override(config: dict, group_openid: str) -> dict | None:
     overrides = config.get("group_overrides")
     if not isinstance(overrides, (list, tuple)):

@@ -19,7 +19,6 @@ from .rules import (
     clamp_mute_minutes,
     config_int,
     compose_action_plan,
-    describe_action_plan,
     find_rule,
     normalize_ladder,
     normalize_rules,
@@ -430,9 +429,10 @@ class Punisher:
         tier_mute = config_int(cfg, "tier_mute_max_confidence", 96)
         kick_min = config_int(cfg, "kick_min_confidence", 97)
         if confidence <= tier_warn:
+            # 置信度上限只削掉禁言/踢出；阶梯或规则显式指定的 recall 动作保留。
             plan = ActionPlan(
                 warn=True,
-                recall=False,
+                recall=plan.recall,
                 mute_minutes=0,
                 kick=False,
                 source=plan.source,
@@ -545,7 +545,10 @@ class Punisher:
         age = max(0.0, now - rep_ts)
 
         # 1) 可选撤回（受 2 分钟平台窗口 / recall_max_age_seconds 限制；预检过期不调用 API）
-        recall_considered = bool(enable_recall) and confidence > tier_warn
+        # 触发条件：置信度 > tier_warn（默认策略），或阶梯/规则明确指定了 recall 动作。
+        recall_considered = bool(enable_recall) and (
+            confidence > tier_warn or bool(plan.recall)
+        )
         if recall_considered:
             if age > recall_max_age:
                 results["recall"] = "skipped_too_old"

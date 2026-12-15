@@ -28,7 +28,7 @@ STAGE1_SYSTEM_PROMPT = """你是一个 QQ 群聊内容审核员。下面会给�
 2. 必须结合上下文判断：引用或转述他人言论、反讽、调侃、玩笑、方言、错别字、正常讨论、求助、提问、复述新闻，一律不判违规。
 3. 不确定的一律不列入违规（宁漏勿冤）；没有违规时返回空列表。
 4. 判断人身攻击时，看是否有明确的攻击对象和侮辱意图；仅语气词、口头禅、轻微吐槽不算。
-5. 每条违规的 evidence 必须是从对应 message_id 的 text 中逐字复制的连续片段（不超过 30 字），不得改写；message_id 必须是输入中出现过的 id。
+5. 每条违规的 evidence 必须是从对应 message_id 的 text 中逐字复制的连续片段（不超过 30 字），不得改写；message_id 必须是输入中出现过的 id。若该消息是纯附件消息（text 以 [非文本消息 开头），evidence 写你从图片/文件/语音/视频中看到或读到的关键违规内容（30 字内）即可。
 6. confidence 用 0-100 表示你对这条违规的把握：85 以下表示有合理怀疑。
 7. 同一个 message_id 最多列出一次；可以列出 0 条或多条违规。
 8. 消息可能带图片/文件/语音/视频等附件（见 attachments 字段）；若随请求附带了图片，请把图片内容也作为审核依据（图中文字、二维码、截图等）；只有附件元数据时仅凭可读信息判断，证据不足不判。
@@ -44,7 +44,7 @@ STAGE2_SYSTEM_PROMPT = """你是复核员，任务是推翻一审的处罚建议
 你会看到这个时间窗口内的完整聊天记录（按时间顺序）、审核规则，以及一审指出的违规消息列表。
 
 请结合整段对话逐条检查：
-- evidence 是否真的逐字出现在该 message_id 的 text 中？且是连续片段（不超过 30 字）。
+- evidence 是否真的逐字出现在该 message_id 的 text 中？且是连续片段（不超过 30 字）。（纯附件消息 text 以 [非文本消息 开头时，evidence 应是附件中看到/读到的关键内容，≤30 字。）
 - 结合上下文，是否属于引用、转述、反讽、玩笑、方言、正常讨论、求助？
 - 是否命中规则的 exclude_examples 或类似情形？
 - 一审是否误读了上下文？
@@ -593,7 +593,10 @@ class JudgeEngine:
                 if previous.get("verdict") == "violation" and verdict != "violation":
                     continue
             results[mid] = normalized
-        # 保底为每个候选补齐 normal 结果（缺漏视为正常）
+        # 保底为每个候选补齐 normal 结果（缺漏视为正常）。
+        # violations 格式下「未列出」= 正常放行，不是模型漏返回；
+        # 只有旧版 results 格式才把缺失标为 _missing（用于 missing_result 原因码）。
+        used_violations_format = isinstance(violations, list)
         for mid in candidate_by_id:
             if mid not in results:
                 results[mid] = {
@@ -605,7 +608,7 @@ class JudgeEngine:
                     "reason": "",
                     "suggested_action": "none",
                     "mute_minutes": 0,
-                    "_missing": True,
+                    "_missing": not used_violations_format,
                 }
         return results, True
 
@@ -654,7 +657,12 @@ class JudgeEngine:
     def _evidence_ok(evidence: str, text: str) -> bool:
         if not evidence or len(evidence) > 30:
             return False
-        return evidence in (text or "")
+        text = text or ""
+        if text.startswith("[非文本消息"):
+            # 非文本消息的 text 只是占位符，没有可逐字引用的正文；
+            # evidence 是模型对附件内容的描述，非空且不超过 30 字即可。
+            return bool(evidence.strip())
+        return evidence in text
 
     def _normal_result(
         self,
@@ -676,7 +684,7 @@ class JudgeEngine:
             rule_id=rule_id,
             confidence=confidence,
             evidence=evidence,
-            reason=reason or reason_code,
+            reason=reason or ("" if reason_code == "normal" else reason_code),
             reason_code=reason_code,
             stage1=stage1,
             stage2=stage2,

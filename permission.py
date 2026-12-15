@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from .qq_api import QQAPIError
@@ -320,61 +319,3 @@ class PermissionManager:
                 await self._sleep(2.0)
         await self.registry.save()
         return count
-
-
-def format_status(group: dict | None, group_openid: str = "") -> str:
-    """Chinese status text with required repair hints for /群管状态."""
-    if not isinstance(group, dict):
-        return "【群权限检测】\n尚未检测该群权限，请发送 /群管检测 或等待定时轮询。"
-    lines = ["【群权限检测】"]
-    stamp = group.get("checked_at") or "尚未检测"
-    lines.append(f"检测时间：{stamp}")
-    status = str(group.get("status") or "unknown")
-    if status == "no_permission_11253":
-        lines.append("⚠ 权限状态：该接口仅白名单机器人可用（11253），已按退避配置暂停查询")
-    elif status == "error":
-        lines.append(f"✗ 权限状态：检测失败（{group.get('last_error') or '未知错误'}）")
-    elif status == "ok":
-        lines.append("✓ 权限状态：正常")
-    else:
-        lines.append("? 权限状态：尚未检测")
-    recv = group.get("recv_msg_setting") or "未知"
-    lines.append(
-        f"{'✓' if group.get('all_message_permission') else '✗'} 全部消息权限："
-        f"{'已开启' if group.get('all_message_permission') else '未开启'}（recv_msg_setting={recv}）"
-    )
-    lines.append(
-        f"{'✓' if group.get('proactive_permission') else '✗'} 主动消息权限："
-        f"{'已开启' if group.get('proactive_permission') else '未开启'}"
-        + (
-            ""
-            if group.get("proactive_permission")
-            else "（提示：群主在机器人资料页开启）"
-        )
-    )
-    role = group.get("member_role") or "未知"
-    lines.append(
-        f"{'✓' if group.get('is_group_admin') else '✗'} 管理员身份："
-        f"{'是' if group.get('is_group_admin') else '否'}（{role}）"
-    )
-    perms = group.get("admin_permissions") or {}
-    lines.append(
-        f"{'✓' if perms.get('recall_others_message') else '✗'} 撤回他人消息："
-        f"{'已授权' if perms.get('recall_others_message') else '未授权'}"
-    )
-    lines.append(
-        f"{'✓' if perms.get('remove_member') else '✗'} 移除群成员："
-        f"{'已授权' if perms.get('remove_member') else '未授权'}"
-    )
-    lines.append(
-        f"{'✓' if perms.get('at_all_members') else '✗'} @全体成员："
-        f"{'已授权' if perms.get('at_all_members') else '未授权'}"
-    )
-    hint = build_permission_hint(group)
-    if hint:
-        lines.append(f"提示：{hint}")
-    if group.get("group_name"):
-        lines.insert(1, f"群名：{group.get('group_name')}")
-    if group_openid:
-        lines.insert(1, f"群：{group_openid}")
-    return "\n".join(lines)

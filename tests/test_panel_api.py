@@ -216,9 +216,13 @@ async def test_export_redacts_appid_and_secret(plugin_factory, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_overview_shape_and_auth_independent_read(plugin_factory, monkeypatch):
+async def test_panel_read_requires_login_and_overview_shape(plugin_factory, monkeypatch):
     plugin = plugin_factory()
     response = await _call(plugin, monkeypatch, "api_overview", username=None)
+    error = _error(response, 401)
+    assert "未登录" in error["message"]
+
+    response = await _call(plugin, monkeypatch, "api_overview", username="admin")
     data = _data(response)
     for key in (
         "enabled",
@@ -239,3 +243,29 @@ async def test_overview_shape_and_auth_independent_read(plugin_factory, monkeypa
     ):
         assert key in data
     assert data["review_interval_seconds"] == 60
+
+
+@pytest.mark.asyncio
+async def test_disabling_last_whitelisted_group_does_not_flip_to_all_enabled(
+    plugin_factory, monkeypatch
+):
+    from astrbot_plugin_qq_group_guard.rules import is_group_enabled
+
+    plugin = plugin_factory({"groups_enabled": [GID]})
+    plugin.registry.ensure_group(GID, platform_id="qq_official")
+    plugin.registry.ensure_group("G87654321", platform_id="qq_official")
+    assert is_group_enabled(plugin.config, "G87654321") is False
+
+    response = await _call(
+        plugin, monkeypatch, "api_group_toggle", body={"enabled": False}, group_openid=GID
+    )
+    data = _data(response)
+    assert data["enabled"] is False
+    assert is_group_enabled(plugin.config, GID) is False
+    assert is_group_enabled(plugin.config, "G87654321") is False
+    assert "G87654321" in plugin.config["groups_disabled"]
+
+    response = await _call(
+        plugin, monkeypatch, "api_group_toggle", body={"enabled": True}, group_openid=GID
+    )
+    assert _data(response)["enabled"] is True

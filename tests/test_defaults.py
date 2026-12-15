@@ -29,7 +29,7 @@ def test_required_defaults_match_prompt():
     assert DEFAULT_CONFIG["kick_min_confidence"] == 97
     assert DEFAULT_CONFIG["tier_warn_max_confidence"] == 92
     assert DEFAULT_CONFIG["tier_mute_max_confidence"] == 96
-    assert PLUGIN_VERSION == "1.0.3"
+    assert PLUGIN_VERSION == "1.0.4"
 
 
 def test_builtin_rules_default_disabled_and_six():

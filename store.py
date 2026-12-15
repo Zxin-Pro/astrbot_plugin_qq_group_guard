@@ -411,8 +411,11 @@ class ProcessedStore:
             await asyncio.to_thread(self.save_sync)
 
 
+RECORD_MEMORY_LIMIT = 5000
+
+
 class RecordStore:
-    """Audit JSONL files + in-memory recent records (200 per group)."""
+    """Audit JSONL files + in-memory recent records (200 per group, 5000 total id index)."""
 
     def __init__(self, data_dir: Path, tz, *, retention_days: int = 30):
         self.data_dir = Path(data_dir)
@@ -461,6 +464,8 @@ class RecordStore:
             except OSError as exc:
                 logger.warning(f"[QQGroupGuard] 读取审计文件 {path.name} 失败: {exc}")
         ordered = sorted(records.values(), key=lambda rec: float(rec.get("ts_epoch") or 0.0))
+        if len(ordered) > RECORD_MEMORY_LIMIT:
+            ordered = ordered[-RECORD_MEMORY_LIMIT:]
         self._by_id = {}
         self._per_group = {}
         for rec in ordered:
@@ -472,6 +477,58 @@ class RecordStore:
 
     async def load(self, now: float | None = None) -> None:
         await asyncio.to_thread(self.load_sync, now)
+
+    def _trim_memory(self) -> None:
+        if len(self._by_id) <= RECORD_MEMORY_LIMIT:
+            return
+        ordered = sorted(
+            self._by_id.items(), key=lambda kv: float(kv[1].get("ts_epoch") or 0.0)
+        )
+        for rid, _ in ordered[: len(ordered) - RECORD_MEMORY_LIMIT]:
+            self._by_id.pop(rid, None)
+
+    def prune_sync(self, now: float | None = None) -> int:
+        """Delete expired audit files and drop expired in-memory records."""
+        now_ts = time.time() if now is None else float(now)
+        cutoff_day = (
+            datetime.fromtimestamp(now_ts, self.tz).date()
+            - timedelta(days=self.retention_days)
+        ).isoformat()
+        removed = 0
+        try:
+            files = sorted(self.data_dir.glob("audit_*.jsonl"))
+        except OSError:
+            files = []
+        for path in files:
+            day_part = path.stem[len("audit_"):]
+            if day_part and day_part < cutoff_day:
+                try:
+                    path.unlink()
+                    removed += 1
+                except OSError as exc:
+                    logger.warning(
+                        f"[QQGroupGuard] 删除过期审计文件 {path.name} 失败: {exc}"
+                    )
+        cutoff_ts = now_ts - self.retention_days * 86400.0
+        for rid in [
+            rid for rid, rec in self._by_id.items()
+            if float(rec.get("ts_epoch") or 0.0) < cutoff_ts
+        ]:
+            self._by_id.pop(rid, None)
+        for gid in list(self._per_group.keys()):
+            dq = self._per_group[gid]
+            kept = [
+                rec for rec in dq
+                if float(rec.get("ts_epoch") or 0.0) >= cutoff_ts
+            ]
+            if kept:
+                self._per_group[gid] = deque(kept, maxlen=dq.maxlen or 200)
+            else:
+                self._per_group.pop(gid, None)
+        return removed
+
+    async def prune(self, now: float | None = None) -> int:
+        return await asyncio.to_thread(self.prune_sync, now)
 
     def _append_async(self, record: dict, ts_epoch: float) -> asyncio.Task:
         day = day_key_for(ts_epoch, self.tz, 0)
@@ -493,6 +550,7 @@ class RecordStore:
             dq = deque(maxlen=200)
             self._per_group[gid] = dq
         dq.append(stored)
+        self._trim_memory()
         async with self._get_lock():
             task = self._append_async(stored, float(stored["ts_epoch"]))
             await task
