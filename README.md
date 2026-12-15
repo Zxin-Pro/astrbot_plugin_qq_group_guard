@@ -3,10 +3,18 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.5
+- 版本：1.0.6
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.6 变更
+
+- **判定更积极**：默认阈值 85/85 → 60/60（一审「宁多列勿漏」交二审复核）；置信度动作上限 92/96/97 → 75/90/95（被置信度拦下不再只警告）。
+- **暗语/黑话识别**：两审提示词加入暗语推断规则（谐音、拼音缩写、拆字、代称、emoji 等）并示例；`relay_ad` 规则补充典型暗语示例与关键词。
+- **WorldCodes 本站豁免**：`relay_ad` 只惩罚「推荐/宣传其他中转站」；询问、讨论、吐槽 WorldCodes（本站）的价格/倍率/模型/充值/报错等不判违规（补 exclude_examples）。
+- **取消默认冷却**：`user_cooldown_seconds` 默认 300 → 0（此前同一用户 5 分钟内再违规会被 `skipped_cooldown`，连撤回都不做）。
+- **更快**：`review_interval_seconds` 默认 60 → 30 秒（最小值 15）。
 
 ### 1.0.5 变更
 
@@ -30,7 +38,7 @@
 
 1. **群权限检测**：定时调用 `bot_state`，缓存「接收所有消息」「主动消息」「群管理员」以及撤回他人消息 / 移除成员 / @全体成员三个管理员子权限；面板「群权限」页告诉你缺什么、该怎么开。
 2. **全量消息缓存**：监听群消息事件，实时写入每群环形缓冲区并持久化（JSONL），支持去重、重启恢复；同时支持可选快审通道。
-3. **定时 LLM 审核（整窗整体审核，文本+媒体）**：每 `review_interval_seconds`（默认 60 秒）把这一分钟内的全部待审消息按时间顺序整合成一段完整对话，一次性交给 LLM 整体阅读判断（含图片/文件/语音/视频/卡片等非文本消息，图片会传给多模态模型）；默认一审 + 二审 + 证据校验。审核通过后若在 2 分钟窗口内，会先撤回违规消息再执行阶梯处罚。
+3. **定时 LLM 审核（整窗整体审核，文本+媒体）**：每 `review_interval_seconds`（默认 30 秒）把这一分钟内的全部待审消息按时间顺序整合成一段完整对话，一次性交给 LLM 整体阅读判断（含图片/文件/语音/视频/卡片等非文本消息，图片会传给多模态模型）；默认一审 + 二审 + 证据校验。审核通过后若在 2 分钟窗口内，会先撤回违规消息再执行阶梯处罚。
 4. **全自动阶梯处罚**：同群同用户同日累计违规次数：第 1 次 @警告，第 2 次禁言 10 分钟 + @警告，第 3 次禁言 60 分钟 + @警告，第 4 次及以上踢出。踢出失败/无权限自动降级为禁言 1440 分钟 + @警告。
 5. **防误判**：两级审核、自洽投票、原文证据校验、置信度动作上限、豁免、合并、幂等、冷却、熔断、演练模式等。
 6. **WebUI 面板**：AstrBot 插件详情页内的独立中文面板，包含总览、群权限、待审队列、规则、记录、设置、测试判定、日志 8 个标签页。
@@ -70,7 +78,7 @@
 
 ## 3. 快速开始（建议灰度顺序）
 
-1. 首次启用时保持默认：`dry_run=true`、`enable_kick=true`、`enable_recall=true`、`review_interval_seconds=60`、`ladder_mode="ladder_only"`。
+1. 首次启用时保持默认：`dry_run=true`、`enable_kick=true`、`enable_recall=true`、`review_interval_seconds=30`、`ladder_mode="ladder_only"`。
 2. 在 AstrBot 配置页或面板中启用/改写至少一条审核规则，并先填写群主的豁免与必要时设置 `whitelist_patterns`。
 3. 观察面板「记录」「统计」「日志」中的演练结果，确认规则和提示词不会误伤。
 4. 确认无误后关闭演练（面板「设置」→`dry_run`，或在 AstrBot 插件配置页修改），先只保留警告/撤回/禁言，确认稳定后再放开踢人。
@@ -94,7 +102,7 @@
 ### 审核调度
 | 配置键 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
-| `review_interval_seconds` | int | 60 | 定时审核周期（秒，默认 1 分钟） |
+| `review_interval_seconds` | int | 30 | 定时审核周期（秒，默认 30 秒，最小 15） |
 | `max_batch_size` | int | 200 | 整窗送审最大消息数（超过才按时间切片，每片仍整窗整体审核） |
 | `max_batches_per_round` | int | 10 | 每轮最多送审切片数 |
 | `context_size` | int | 5 | 窗口外附带参考上下文条数 |
@@ -124,8 +132,8 @@
 | `judge_provider_id` | string | "" | 一审模型提供商 ID |
 | `second_review` | bool | true | 开启二审复核 |
 | `second_review_provider_id` | string | "" | 二审模型提供商 ID |
-| `review_threshold` | int | 85 | 一审置信度阈值 |
-| `second_review_threshold` | int | 85 | 二审置信度阈值 |
+| `review_threshold` | int | 60 | 一审置信度阈值 |
+| `second_review_threshold` | int | 60 | 二审置信度阈值 |
 | `judge_temperature` | float | 0 | 审核调用温度 |
 
 ### 规则与豁免
@@ -142,10 +150,10 @@
 ### 误判防护与熔断
 | 配置键 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
-| `tier_warn_max_confidence` | int | 92 | 置信度≤该值仅警告（不追加禁言/踢出；撤回不受此限） |
-| `tier_mute_max_confidence` | int | 96 | 置信度≤该值可警告/撤回/禁言 |
-| `kick_min_confidence` | int | 97 | 踢人最低置信度 |
-| `user_cooldown_seconds` | int | 300 | 同用户处罚冷却（秒） |
+| `tier_warn_max_confidence` | int | 75 | 置信度≤该值仅警告（不追加禁言/踢出；撤回不受此限） |
+| `tier_mute_max_confidence` | int | 90 | 置信度≤该值可警告/撤回/禁言 |
+| `kick_min_confidence` | int | 95 | 踢人最低置信度 |
+| `user_cooldown_seconds` | int | 0 | 同用户处罚冷却（秒，0=不冷却） |
 | `merge_window_seconds` | int | 60 | 多条违规合并窗口（秒） |
 | `max_punishments_per_10min` | int | 5 | 每群 10 分钟处罚上限 |
 | `circuit_break_minutes` | int | 30 | 熔断暂停处罚时长（分钟） |
@@ -341,7 +349,7 @@ AstrBot Dashboard → 插件列表 →「超绝群管理」详情页（metadata 
 1. **没有“获取机器人所在群列表”的 API。** 群清单只能从收到的消息事件（以及适配器转发的事件）中积累；新加入但从未发言的群不会出现在面板里。即使有 `GROUP_ADD_ROBOT` 平台事件，AstrBot 当前也可能不把非消息事件转发给插件；本插件以定时轮询 `bot_state` 为主，群发现以消息事件为准。
 2. **没有“拉取群历史消息/搜索群消息”的 API。** 插件只能审“从插件启动并收到消息之后”的消息；缓冲区是本地内存 + JSONL，不是 QQ 服务器历史消息。
 3. **没有“帮机器人开权限”的 API。** 只能检测 + 提示群主/管理员手动开启。
-4. **撤回只有 2 分钟窗口。** 默认 `review_interval_seconds=60`（1 分钟）已按撤回窗口调优：多数消息在审核时仍小于 `recall_max_age_seconds`（默认 110 秒），满足条件（`enable_recall=true`、最终判定违规、机器人有撤回权限）会先撤回违规消息再执行阶梯动作（不再受置信度上限限制）。若消息超龄（例如 LLM 响应慢或队列积压）会记 `skipped_too_old` 并跳过 `DELETE` 请求，只做警告/禁言；想更保险可开启 `fast_scan_enabled`（默认关闭）缩短命中消息的送审延迟。
+4. **撤回只有 2 分钟窗口。** 默认 `review_interval_seconds=30`（1 分钟）已按撤回窗口调优：多数消息在审核时仍小于 `recall_max_age_seconds`（默认 110 秒），满足条件（`enable_recall=true`、最终判定违规、机器人有撤回权限）会先撤回违规消息再执行阶梯动作（不再受置信度上限限制）。若消息超龄（例如 LLM 响应慢或队列积压）会记 `skipped_too_old` 并跳过 `DELETE` 请求，只做警告/禁言；想更保险可开启 `fast_scan_enabled`（默认关闭）缩短命中消息的送审延迟。
 5. **被动回复限制**：同一 `msg_id` 被动回复最多 5 次（管理员场景可能更高），有效期 60 分钟；Markdown 被拒时回退纯文本，纯文本 @ 不是真实 @。`msg_seq` 对每个 `msg_id` 递增。
 6. **权限接口限制**：`bot_state` 的 `11253` 表示应用没有该接口访问权限（仅白名单机器人可用），只能按 `permission_11253_backoff_hours` 退避；在退避期间，插件不会把它当成有权限，也不会执行需要管理员权限的动作。
 7. **群内角色**：`owner` / `admin` 默认豁免，机器人无法禁言/踢出管理员或群主。只有普通成员会被处罚。
@@ -351,16 +359,16 @@ AstrBot Dashboard → 插件列表 →「超绝群管理」详情页（metadata 
 
 ## 8. 防误判与安全设计
 
-- **一审 + 二审**：只有一审 `verdict=violation` 且置信度达到 `review_threshold`（默认 85）才进入二审；二审必须 `uphold=true`、置信度达到 `second_review_threshold` 且证据合法；任一步不通过 → 放行（fail-open）。
+- **一审 + 二审**：只有一审 `verdict=violation` 且置信度达到 `review_threshold`（默认 60）才进入二审；二审必须 `uphold=true`、置信度达到 `second_review_threshold` 且证据合法；任一步不通过 → 放行（fail-open）。
 - **证据强制校验**：两审都必须给出原文连续片段（≤30 字）且 `evidence in text`，否则放行。
 - **自洽投票**：`self_consistency_votes` 设为 2/3 时，一审多次独立调用，只有全部判违规且规则 id 一致才进入二审。
 - **上下文**：审核输入带前后各 `context_size` 条消息与引用消息，system prompt 明确要求不扩大解释、不判引用/反讽/方言/求助。
 - **规则可自定义**：正例、反例、关键词、严重级别、动作、启用开关；每轮审核都从当前配置读取规则。
 - **豁免**：`exempt_roles`（默认 owner/admin）、`exempt_member_openids`、`whitelist_patterns`（正则）；机器人自身消息在提取阶段过滤。
-- **置信度上限**：≤`tier_warn_max_confidence`（默认 92）只警告（不追加禁言/踢出，但**撤回照常执行**）；≤`tier_mute_max_confidence`（默认 96）不能踢；踢出还需 `enable_kick` 与 `kick_min_confidence`（默认 97）。
+- **置信度上限**：≤`tier_warn_max_confidence`（默认 75）只警告（不追加禁言/踢出，但**撤回照常执行**）；≤`tier_mute_max_confidence`（默认 90）不能踢；踢出还需 `enable_kick` 与 `kick_min_confidence`（默认 95）。
 - **审核权限门槛**：只有通过权限检测（`status=ok` +「接收所有消息」开启 + 机器人是群管理员）的群才会采集、送审；无权限的群不采集、不进入待审队列、不调用 LLM，其既有待审消息会被标记为 `dropped/no_permission` 丢弃。权限每 `permission_poll_minutes`（默认 1 分钟）轮询一次，新群登记时立即检测一次。
 - **动作不信任 LLM**：LLM 返回的 `suggested_action` / `mute_minutes` 只做展示，不直接执行；最终动作来自配置阶梯/规则，且禁言时长被限制在 `[1, max_mute_minutes]`。
-- **合并 / 幂等 / 冷却**：同用户 `merge_window_seconds` 内多条合并（取最严重）；每个 `message_id` 只处理一次（内存 + 磁盘）；同用户同群 `user_cooldown_seconds` 内不重复处罚。
+- **合并 / 幂等 / 冷却**：同用户 `merge_window_seconds` 内多条合并（取最严重）；每个 `message_id` 只处理一次（内存 + 磁盘）；同用户同群 `user_cooldown_seconds` 内不重复处罚（默认 0，即不启用冷却）。
 - **熔断**：每群每 10 分钟最多处罚 `max_punishments_per_10min`（默认 5）次；超过后暂停 `circuit_break_minutes` 分钟；连续 LLM 失败达到 `llm_fail_circuit_threshold`（默认 3）也触发熔断；有审计群时发送熔断通知。
 - **dry-run**：完整流程、完整统计与演练计数，但不调用任何处罚写接口；演练计数与真实计数分开存储，不污染真实阶梯。
 - **失败降级**：LLM 失败消息保留 pending，最多 `pending_max_rounds` 轮后丢弃且不处罚；踢出失败/无权限 → 1440 分钟禁言 + @警告；禁言无管理员权限 → 降级为 @警告（F6 规则）；撤回超时/无权限仅记日志，不重试。
@@ -458,7 +466,7 @@ QQ 只允许撤回 2 分钟内的消息。默认 1 分钟审核周期已尽量�
 QQ 官方限制：真正的 @ 必须用 markdown `msg_type=2` 且包含 `<qqbot-at-user id="openid" />`，部分机器人/场景会被拒绝；失败后插件回退纯文本 `@{nickname}`（仅文字，不是真实 @），并在日志中记录。请在开放平台确认 markdown 权限及实现条件。 
 
 **Q7：为什么第 4 次没有踢人，而是禁言 1440 分钟？**
-可能原因：`enable_kick=false`；`kick_min_confidence` 未达到（默认 97）；置信度仅 93–96（超过 96 才可踢，96 以下会按“踢出降级”成 1440 分钟禁言 + 警告）；机器人没有移除成员权限；`kick_disabled` 已在该群被置为 true。请查看记录/日志和权限徽章。 
+可能原因：`enable_kick=false`；`kick_min_confidence` 未达到（默认 95）；置信度仅 91–94（95 以下会按“踢出降级”成 1440 分钟禁言 + 警告）；机器人没有移除成员权限；`kick_disabled` 已在该群被置为 true。请查看记录/日志和权限徽章。 
 
 **Q8：面板写操作报 401/403？**
 401 表示当前 Dashboard 会话未登录或已过期；403 表示 `panel_write_admin_users` 非空且你的用户名不在白名单中。请重新登录，或调整白名单；读接口同样要求 Dashboard 登录会话（未登录返回 401）。 

@@ -446,7 +446,7 @@ def effective_config(config: dict, group_openid: str) -> dict:
         cfg["dry_run"] = override["dry_run"]
     interval = _as_int(override.get("review_interval_seconds"), 0)
     if interval > 0:
-        cfg["review_interval_seconds"] = max(60, min(86400, interval))
+        cfg["review_interval_seconds"] = max(15, min(86400, interval))
     threshold = _as_int(override.get("review_threshold"), 0)
     if 0 < threshold <= 100:
         cfg["review_threshold"] = threshold

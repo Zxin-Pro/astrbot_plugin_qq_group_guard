@@ -21,26 +21,28 @@ except Exception:  # pragma: no cover - 仅在非 AstrBot 环境
     logger = logging.getLogger("astrbot_plugin_qq_group_guard")
 
 STAGE1_SYSTEM_PROMPT = """你是一个 QQ 群聊内容审核员。下面会给你一段 QQ 群在某个时间窗口内的完整聊天记录（按时间顺序排列，每条带 message_id、时间、昵称、角色、文本、引用）。
-请把整段聊天记录作为一个整体通读，结合前后文、引用关系和语气，判断其中有哪些消息明确违反了「审核规则」。
+请把整段聊天记录作为一个整体通读，结合前后文、引用关系、同一发送者连发的多条内容以及语气，找出违反「审核规则」的消息。
 
 判定原则（必须遵守）：
-1. 只判定整段对话中明确、直接违反规则定义的发言；不揣测动机，不扩大解释。
-2. 必须结合上下文判断：引用或转述他人言论、反讽、调侃、玩笑、方言、错别字、正常讨论、求助、提问、复述新闻，一律不判违规。
-3. 不确定的一律不列入违规（宁漏勿冤）；没有违规时返回空列表。
+1. 依据规则定义判定，不扩大解释；但不要把「没点名、没链接、措辞隐晦」当作放过的理由。
+2. 必须结合上下文判断：引用或转述他人言论、反讽、调侃、玩笑、方言、错别字、正常讨论、求助、提问、复述新闻，不判违规。
+3. 本环节目标是减少漏判：结合上下文认为较可能违规（包括暗语、黑话、隐晦引流）就列入，交给二审复核；不要因为不是 100% 确定就放过。
 4. 判断人身攻击时，看是否有明确的攻击对象和侮辱意图；仅语气词、口头禅、轻微吐槽不算。
 5. 每条违规的 evidence 必须是从对应 message_id 的 text 中逐字复制的连续片段（不超过 30 字），不得改写；message_id 必须是输入中出现过的 id。若该消息是纯附件消息（text 以 [非文本消息 开头），evidence 写你从图片/文件/语音/视频中看到或读到的关键违规内容（30 字内）即可。
-6. confidence 用 0-100 表示你对这条违规的把握：85 以下表示有合理怀疑。
+6. confidence 用 0-100 表示你对这条违规的把握：60 分以上就可以列入（二审会复核），85 分以上表示非常确定。
 7. 同一个 message_id 最多列出一次；可以列出 0 条或多条违规。
-8. 消息可能带图片/文件/语音/视频等附件（见 attachments 字段）；若随请求附带了图片，请把图片内容也作为审核依据（图中文字、二维码、截图等）；只有附件元数据时仅凭可读信息判断，证据不足不判。
+8. 消息可能带图片/文件/语音/视频等附件（见 attachments 字段）；若随请求附带了图片，请把图片内容也作为审核依据（图中文字、二维码、截图等）；只有附件元数据时仅凭可读信息判断。
 9. hint_rules 是关键词/正则粗筛提示，仅供参考：命中不代表违规，未命中也不代表正常。
 10. 规则里的 extra_instruction 是该规则的补充判定要求，必须遵守。
-11. 只输出一个合法 JSON 对象，不要 Markdown 代码围栏，不要解释文字。
+11. 识别暗语/黑话：结合上下文、引用关系和同一发送者前后连发的内容推断真实含义；注意谐音、拼音首字母/缩写、拆字、emoji、代号、代称、省略说法。常见例子（不限于此）：「某站/隔壁/那边/别家/外站/友商/自己新开的站」指 API 中转站；「上车/车位/开车/拼车」指拼团买渠道或拉人；「码子/白给/送额度/白嫖」指免费领 key 或额度；「0.00x 倍率」「比官方便宜」「超便宜」并指向某站某渠道。能确定是变相广告/引流的，必须判违规，并在 reason 里写出推断的暗语含义（如「隔壁=其他中转站」）。
+12. 只输出一个合法 JSON 对象，不要 Markdown 代码围栏，不要解释文字。
 
 输出格式：
 {"violations":[{"message_id":"...","rule_id":"规则id","confidence":0,"evidence":"","reason":"不超过30字"}]}
 没有违规时输出：{"violations":[]}"""
 
-STAGE2_SYSTEM_PROMPT = """你是复核员，任务是推翻一审的处罚建议。你默认认为一审是错的，只有在证据确凿时才 uphold=true。
+STAGE2_SYSTEM_PROMPT = """你是复核员，负责复核一审指出的违规消息。请结合整段聊天记录独立判断：一审的判断是否正确？确认违规就 uphold=true；只有属于误判（引用、转述、反讽、玩笑、方言、正常讨论、求助、命中 exclude_examples 等）才 uphold=false。
+不要因为措辞隐晦、没有点名具体站名或没有链接就推翻：暗语、黑话、代称（如「隔壁」「那边」「某站」「车位」「白嫖」）结合上下文能确定为同类违规的，应 uphold=true。
 你会看到这个时间窗口内的完整聊天记录（按时间顺序）、审核规则，以及一审指出的违规消息列表。
 
 请结合整段对话逐条检查：
@@ -49,7 +51,8 @@ STAGE2_SYSTEM_PROMPT = """你是复核员，任务是推翻一审的处罚建议
 - 是否命中规则的 exclude_examples 或类似情形？
 - 一审是否误读了上下文？
 - 若消息带图片/文件等附件，请结合附件内容（或元数据）一并判断。
-- 按规则定义，该内容是否"明确、直接"违规？
+- 若是隐晦的暗语/黑话，结合上下文推断其真实含义后再判断是否违规。
+- 按规则定义，该内容是否违规？
 
 只输出一个合法 JSON 对象：
 {"results":[{"message_id":"...","uphold":true,"confidence":0,"evidence":"","reason":"不超过30字"}]}"""
@@ -788,8 +791,8 @@ class JudgeEngine:
                 for c in candidates_norm
             }
         rules_by_id = {str(r.get("id")): r for r in rules if r.get("id")}
-        threshold = float(config_int(cfg, "review_threshold", 85))
-        second_threshold = float(config_int(cfg, "second_review_threshold", 85))
+        threshold = float(config_int(cfg, "review_threshold", 60))
+        second_threshold = float(config_int(cfg, "second_review_threshold", 60))
         votes = max(1, min(3, config_int(cfg, "self_consistency_votes", 1)))
         stage1_provider = str(cfg.get("judge_provider_id") or "")
         stage2_provider = str(cfg.get("second_review_provider_id") or "") or stage1_provider

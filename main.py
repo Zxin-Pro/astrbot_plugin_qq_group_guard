@@ -622,7 +622,7 @@ class QQGroupGuardPlugin(Star):
                 for group_openid in self._enabled_group_ids():
                     cfg = self._group_cfg(group_openid)
                     interval = max(
-                        60, min(86400, int(cfg.get("review_interval_seconds") or 60))
+                        15, min(86400, int(cfg.get("review_interval_seconds") or 30))
                     )
                     last = self._last_review_at.setdefault(group_openid, now)
                     if now - last < interval:
@@ -647,7 +647,7 @@ class QQGroupGuardPlugin(Star):
         wait = 60.0
         for group_openid in self._enabled_group_ids():
             cfg = self._group_cfg(group_openid)
-            interval = max(60, min(86400, int(cfg.get("review_interval_seconds") or 60)))
+            interval = max(15, min(86400, int(cfg.get("review_interval_seconds") or 30)))
             last = self._last_review_at.setdefault(group_openid, now)
             remaining = last + interval - now
             if remaining < wait:
@@ -1213,7 +1213,7 @@ class QQGroupGuardPlugin(Star):
         return {
             "enabled": bool(cfg.get("enabled", True)),
             "dry_run": bool(cfg.get("dry_run", True)),
-            "review_interval_seconds": int(cfg.get("review_interval_seconds") or 60),
+            "review_interval_seconds": int(cfg.get("review_interval_seconds") or 30),
             "pending_total": self.buffers.pending_count(),
             "rules_total": len(rules),
             "rules_enabled": len(enabled_rules),
@@ -1233,7 +1233,7 @@ class QQGroupGuardPlugin(Star):
         remaining: list[float] = []
         for group_openid in self._enabled_group_ids():
             cfg = self._group_cfg(group_openid)
-            interval = max(60, min(86400, int(cfg.get("review_interval_seconds") or 60)))
+            interval = max(15, min(86400, int(cfg.get("review_interval_seconds") or 30)))
             last = self._last_review_at.get(group_openid)
             if last is None:
                 last = now

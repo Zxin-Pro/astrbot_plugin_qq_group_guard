@@ -425,9 +425,9 @@ class Punisher:
     ) -> tuple[ActionPlan, list[str]]:
         """Apply confidence → action ceiling and kick/enable gates."""
         reasons: list[str] = []
-        tier_warn = config_int(cfg, "tier_warn_max_confidence", 92)
-        tier_mute = config_int(cfg, "tier_mute_max_confidence", 96)
-        kick_min = config_int(cfg, "kick_min_confidence", 97)
+        tier_warn = config_int(cfg, "tier_warn_max_confidence", 75)
+        tier_mute = config_int(cfg, "tier_mute_max_confidence", 90)
+        kick_min = config_int(cfg, "kick_min_confidence", 95)
         if confidence <= tier_warn:
             # 置信度上限只削掉禁言/踢出；阶梯或规则显式指定的 recall 动作保留。
             plan = ActionPlan(
@@ -799,7 +799,7 @@ class Punisher:
             return []
         dry_run = _to_bool(cfg.get("dry_run"), True)
         merge_window = max(0, config_int(cfg, "merge_window_seconds", 60))
-        cooldown = max(0, config_int(cfg, "user_cooldown_seconds", 300))
+        cooldown = max(0, config_int(cfg, "user_cooldown_seconds", 0))
 
         fresh: list[dict] = []
         seen_ids: set[str] = set()

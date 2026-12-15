@@ -11,7 +11,7 @@ from typing import Any
 
 PLUGIN_NAME = "astrbot_plugin_qq_group_guard"
 PLUGIN_DISPLAY_NAME = "超绝群管理"
-PLUGIN_VERSION = "1.0.5"
+PLUGIN_VERSION = "1.0.6"
 PLUGIN_REPO = "https://github.com/Zxin-Pro/astrbot_plugin_qq_group_guard"
 
 _SCHEMA_PATH = Path(__file__).with_name("_conf_schema.json")
@@ -43,7 +43,7 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
     "debug_log": {"type": "bool", "category": "运行"},
     "data_retention_days": {"type": "int", "min": 1, "max": 3650, "category": "运行"},
 
-    "review_interval_seconds": {"type": "int", "min": 60, "max": 86400, "category": "审核调度"},
+    "review_interval_seconds": {"type": "int", "min": 15, "max": 86400, "category": "审核调度"},
     "max_batch_size": {"type": "int", "min": 1, "max": 1000, "category": "审核调度"},
     "max_batches_per_round": {"type": "int", "min": 0, "max": 1000, "category": "审核调度"},
     "context_size": {"type": "int", "min": 0, "max": 50, "category": "审核调度"},

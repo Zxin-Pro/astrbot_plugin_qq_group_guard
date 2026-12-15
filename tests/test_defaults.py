@@ -22,15 +22,18 @@ def test_required_defaults_match_prompt():
     assert DEFAULT_CONFIG["enable_kick"] is True
     assert DEFAULT_CONFIG["fast_scan_enabled"] is False
     assert DEFAULT_CONFIG["second_review"] is True
-    assert DEFAULT_CONFIG["review_interval_seconds"] == 60
+    assert DEFAULT_CONFIG["review_interval_seconds"] == 30
     assert DEFAULT_CONFIG["judge_non_text"] is True
     assert DEFAULT_CONFIG["review_images"] is True
     assert DEFAULT_CONFIG["ladder_mode"] == "ladder_only"
-    assert DEFAULT_CONFIG["kick_min_confidence"] == 97
-    assert DEFAULT_CONFIG["tier_warn_max_confidence"] == 92
-    assert DEFAULT_CONFIG["tier_mute_max_confidence"] == 96
+    assert DEFAULT_CONFIG["kick_min_confidence"] == 95
+    assert DEFAULT_CONFIG["tier_warn_max_confidence"] == 75
+    assert DEFAULT_CONFIG["tier_mute_max_confidence"] == 90
     assert DEFAULT_CONFIG["permission_poll_minutes"] == 1
-    assert PLUGIN_VERSION == "1.0.5"
+    assert DEFAULT_CONFIG["review_threshold"] == 60
+    assert DEFAULT_CONFIG["second_review_threshold"] == 60
+    assert DEFAULT_CONFIG["user_cooldown_seconds"] == 0
+    assert PLUGIN_VERSION == "1.0.6"
 
 
 def test_builtin_rules_default_disabled_and_six():
@@ -101,3 +104,12 @@ def test_metadata_views_compatible_with_astrbot_430_viewspec():
     assert "target: plugin_page" in text
     match = re.search(r'^version:\s*"?([^"\n]+)"?', text, re.M)
     assert match is not None and match.group(1).strip() == PLUGIN_VERSION
+
+def test_relay_ad_rule_mentions_worldcodes_exemption_and_slang():
+    path = Path(__file__).resolve().parents[1] / "_conf_schema.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    ra = next(r for r in raw["rules"]["default"] if r["id"] == "relay_ad")
+    assert "WorldCodes" in ra["extra_instruction"]
+    assert "暗语" in ra["extra_instruction"]
+    assert any("WorldCodes" in ex for ex in ra["exclude_examples"])
+    assert any("暗语" in ex or "暗语" in ra["description"] for ex in ["暗语"])

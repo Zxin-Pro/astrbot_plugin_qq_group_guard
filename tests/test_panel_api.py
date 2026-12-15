@@ -62,7 +62,7 @@ async def test_panel_settings_rejects_unknown_and_out_of_bounds(plugin_factory, 
     response = await _call(plugin, monkeypatch, "api_settings_save", body={"review_interval_seconds": 1})
     error = _error(response, 400)
     assert "不能小于" in error["message"]
-    assert plugin.config["review_interval_seconds"] == 60
+    assert plugin.config["review_interval_seconds"] == 30
     assert plugin.config.save_calls == 0
 
     response = await _call(
@@ -242,7 +242,7 @@ async def test_panel_read_requires_login_and_overview_shape(plugin_factory, monk
         "version",
     ):
         assert key in data
-    assert data["review_interval_seconds"] == 60
+    assert data["review_interval_seconds"] == 30
 
 
 @pytest.mark.asyncio

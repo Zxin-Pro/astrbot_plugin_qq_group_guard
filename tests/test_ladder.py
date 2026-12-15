@@ -228,19 +228,21 @@ def test_plan_helpers_and_mute_clamp():
 def test_finalize_plan_confidence_ceiling_and_kick_gate(tmp_path):
     punisher, *_ = _punisher(tmp_path)
     cfg = default_config()
-    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 92)
+    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 75)
     assert plan.warn and not plan.kick and plan.mute_minutes == 0 and "confidence_warn_only" in reasons
-    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 95)
+    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 85)
     assert not plan.kick and plan.warn and plan.mute_minutes == 1440 and "kick_confidence_downgrade" in reasons
-    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 96)
+    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 90)
     assert not plan.kick and plan.mute_minutes == 1440
-    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 97)
+    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 92)
+    assert not plan.kick and plan.mute_minutes == 1440 and "kick_downgrade" in reasons
+    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), cfg, 95)
     assert plan.kick and not plan.warn and plan.mute_minutes == 0
     disabled = {**cfg, "enable_kick": False}
     plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), disabled, 99)
     assert not plan.kick and plan.mute_minutes == 1440 and plan.warn and "kick_downgrade" in reasons
     no_mute = {**cfg, "enable_mute": False}
-    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), no_mute, 95)
+    plan, reasons = punisher._finalize_plan(ActionPlan(kick=True), no_mute, 85)
     assert not plan.kick and plan.mute_minutes == 0 and plan.warn
 
 
@@ -541,7 +543,7 @@ async def test_recall_runs_for_confirmed_violation_below_tier_warn(tmp_path):
     punisher, api, _perms, _cfg, _registry, _clock, _notes = _punisher(
         tmp_path, overrides={"enable_recall": True, "dry_run": False}
     )
-    rec = (await punisher.process_violations(GID, [_violation("m1", "u1", confidence=88)]))[0]
+    rec = (await punisher.process_violations(GID, [_violation("m1", "u1", confidence=70)]))[0]
     assert rec["results"]["recall"] == "ok"
     assert ("recall_message", GID, "m1") in api.calls
     assert rec["actions"]["recall"] is True
