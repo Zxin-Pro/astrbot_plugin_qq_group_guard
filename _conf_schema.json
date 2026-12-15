@@ -824,7 +824,7 @@
   "warn_template": {
     "type": "text",
     "description": "警告文案模板",
-    "default": "⚠️ <qqbot-at-user id=\"{member_openid}\" /> 群消息已被「超绝群管理」判定违规。违规类型：{rule_name}，处理：{action_desc}（今日第 {n} 次）。请文明发言。",
+    "default": "<qqbot-at-user id=\"{member_openid}\" /> 你的消息违规，请文明发言。",
     "hint": "可用占位符：{nickname}、{member_openid}、{rule_name}、{action_desc}、{n}、{mute_minutes}。纯文本回退时会把 @ 标签替换为 @{nickname}。"
   },
   "allow_warn_passive": {

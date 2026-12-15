@@ -37,10 +37,7 @@ try:
 except Exception:  # pragma: no cover - 仅在非 AstrBot 环境
     logger = logging.getLogger("astrbot_plugin_qq_group_guard")
 
-DEFAULT_WARN_TEMPLATE = (
-    '⚠️ <qqbot-at-user id="{member_openid}" /> 群消息已被「超绝群管理」判定违规。'
-    "违规类型：{rule_name}，处理：{action_desc}（今日第 {n} 次）。请文明发言。"
-)
+DEFAULT_WARN_TEMPLATE = '<qqbot-at-user id="{member_openid}" /> 你的消息违规，请文明发言。'
 PASSIVE_WINDOW_SECONDS = 3600
 MAX_PASSIVE_REPLIES = 5
 MSG_SEQ_CACHE_LIMIT = 5000
