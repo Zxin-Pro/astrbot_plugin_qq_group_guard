@@ -137,8 +137,8 @@
   "permission_poll_minutes": {
     "type": "int",
     "description": "权限轮询周期（分钟）",
-    "default": 10,
-    "hint": "对注册表内所有群定时调用 bot_state 的周期。"
+    "default": 1,
+    "hint": "对注册表内所有群定时调用 bot_state 的周期（默认每分钟检查一次）。无审核权限的群不审核、不保留待审消息。"
   },
   "permission_cache_ttl_minutes": {
     "type": "int",

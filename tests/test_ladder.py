@@ -534,3 +534,15 @@ async def test_record_store_prune_deletes_expired_files_and_records(tmp_path):
     assert not old_file.exists()
     assert store.get("rec_old_1") is None
     assert store.get("rec_new_1") is not None
+
+
+@pytest.mark.asyncio
+async def test_recall_runs_for_confirmed_violation_below_tier_warn(tmp_path):
+    punisher, api, _perms, _cfg, _registry, _clock, _notes = _punisher(
+        tmp_path, overrides={"enable_recall": True, "dry_run": False}
+    )
+    rec = (await punisher.process_violations(GID, [_violation("m1", "u1", confidence=88)]))[0]
+    assert rec["results"]["recall"] == "ok"
+    assert ("recall_message", GID, "m1") in api.calls
+    assert rec["actions"]["recall"] is True
+    assert rec["results"].get("degraded") == "confidence_warn_only"

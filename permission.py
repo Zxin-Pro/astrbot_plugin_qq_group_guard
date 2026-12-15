@@ -79,6 +79,18 @@ def can_kick(group: dict | None) -> bool:
     return bool(group.get("is_group_admin")) and bool(perms.get("remove_member"))
 
 
+def has_review_permission(group: dict | None) -> bool:
+    """该群是否具备审核前置权限：检测状态正常 + 已开启「接收所有消息」+ 机器人是群管理员。
+
+    不满足时插件不采集、不送审、不保留待审消息（待审队列为空）。
+    """
+    if not isinstance(group, dict):
+        return False
+    if str(group.get("status") or "") != "ok":
+        return False
+    return bool(group.get("all_message_permission")) and bool(group.get("is_group_admin"))
+
+
 def snapshot_permissions(group: dict) -> dict:
     perms = group.get("admin_permissions") or {}
     return {
@@ -110,6 +122,11 @@ def build_permission_hint(group: dict) -> str:
         until = parse_timestamp(group.get("checked_at"), 0)
         return "bot_state 接口返回 11253：该接口仅白名单机器人可用，已按配置退避重试。"
     hints: list[str] = []
+    if status == "ok" and not has_review_permission(group):
+        hints.append(
+            "未满足审核前置权限（需「接收所有消息」且机器人为群管理员）："
+            "该群暂不审核、不进入待审队列"
+        )
     if not group.get("all_message_permission"):
         hints.append("群主需在机器人资料页开启「接收所有消息」")
     if not group.get("proactive_permission"):

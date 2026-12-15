@@ -166,3 +166,29 @@ async def test_fast_scan_disabled_triggers_zero_llm_calls(plugin, monkeypatch):
     assert plugin._global_config()["fast_scan_enabled"] is False
     assert await plugin.review_once("G87654321", fast_only=True) == 0
     assert await plugin.review_once(fast_only=True) == 0
+
+
+@pytest.mark.asyncio
+async def test_no_review_permission_skips_llm_and_drops_pending(plugin, monkeypatch):
+    gid = "G87654321"
+    plugin.registry.ensure_group(gid, platform_id="qq_official")
+    plugin.registry.update(
+        gid,
+        {
+            "status": "ok",
+            "all_message_permission": True,
+            "is_group_admin": False,
+        },
+    )
+
+    async def boom(*args, **kwargs):
+        raise AssertionError("must not call LLM without review permission")
+
+    monkeypatch.setattr(plugin.judge_engine, "evaluate_batch", boom)
+    plugin.buffers.add_message(_record("m-noperm", gid=gid, text="你是傻逼"))
+    assert plugin.buffers.pending_count(gid) == 1
+    assert await plugin.review_once(gid) == 0
+    buf = plugin.buffers.get_buffer(gid, create=False)
+    assert buf.pending_records() == []
+    assert buf.get("m-noperm").verdict == "dropped"
+    assert buf.get("m-noperm").review_reason == "no_permission"

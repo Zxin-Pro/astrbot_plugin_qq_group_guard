@@ -537,18 +537,16 @@ class Punisher:
         enable_warn = _to_bool(cfg.get("enable_warn"), True)
         enable_mute = _to_bool(cfg.get("enable_mute"), True)
         enable_recall = _to_bool(cfg.get("enable_recall"), True)
-        tier_warn = config_int(cfg, "tier_warn_max_confidence", 92)
         recall_max_age = max(0, config_int(cfg, "recall_max_age_seconds", 110))
         rep_ts = parse_timestamp(
             rep.get("timestamp"), float(rep.get("received_at") or now)
         )
         age = max(0.0, now - rep_ts)
 
-        # 1) 可选撤回（受 2 分钟平台窗口 / recall_max_age_seconds 限制；预检过期不调用 API）
-        # 触发条件：置信度 > tier_warn（默认策略），或阶梯/规则明确指定了 recall 动作。
-        recall_considered = bool(enable_recall) and (
-            confidence > tier_warn or bool(plan.recall)
-        )
+        # 1) 撤回：只要最终判定违规（已通过阈值/二审/证据校验）且 enable_recall，
+        #    就在 2 分钟平台窗口内撤回，不再受 tier_warn 置信度上限限制。
+        #    仍受 recall_max_age_seconds 年龄护栏（过期预检不调用 API）。
+        recall_considered = bool(enable_recall)
         if recall_considered:
             if age > recall_max_age:
                 results["recall"] = "skipped_too_old"

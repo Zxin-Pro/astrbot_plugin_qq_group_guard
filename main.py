@@ -38,6 +38,7 @@ from .logs import RingLogHandler, attach_ring_handler, detach_ring_handler
 from .permission import (
     PermissionManager,
     build_permission_hint,
+    has_review_permission,
     panel_permissions,
 )
 from .punish import Punisher
@@ -433,7 +434,41 @@ class QQGroupGuardPlugin(Star):
         if created:
             self._last_review_at.setdefault(group_openid, time.time())
             self._schedule_registry_save()
+            # 新群立即检测一次权限，不必等下一轮轮询（也不再需要手动点「立即检测」）
+            self._spawn(self._check_permission_now(group_openid))
         return rec
+
+    async def _check_permission_now(self, group_openid: str) -> None:
+        try:
+            await self.permissions.refresh_group(
+                group_openid, force=True, ignore_backoff=True
+            )
+            await self.registry.save()
+        except Exception as exc:
+            logger.debug(f"[QQGroupGuard] 新群 {group_openid} 首次权限检测失败: {exc}")
+
+    def _drop_pending(self, group_openid: str, reason: str) -> int:
+        """把某群所有待审消息标记为已丢弃（如无审核权限时），待审队列不保留。"""
+        buf = self.buffers.get_buffer(group_openid, create=False)
+        if buf is None:
+            return 0
+        pending = buf.pending_records()
+        if not pending:
+            return 0
+        buf.mark_reviewed(
+            [rec.message_id for rec in pending], verdict="dropped", reason=reason
+        )
+        logger.info(
+            f"[QQGroupGuard] 群 {group_openid} 无审核权限，已丢弃 {len(pending)} 条待审消息"
+        )
+        return len(pending)
+
+    def _drop_unreviewable_pending(self) -> None:
+        for rec in self.registry.all():
+            gid = str(rec.get("group_openid") or "")
+            if not gid or has_review_permission(rec):
+                continue
+            self._drop_pending(gid, "no_permission")
 
     def _enabled_group_ids(self, cfg: dict | None = None) -> list[str]:
         global_cfg = cfg if cfg is not None else self._global_config()
@@ -547,6 +582,10 @@ class QQGroupGuardPlugin(Star):
             except Exception:
                 platform_id = ""
             self._ensure_group(group_openid, platform_id)
+            # 没有审核权限（未开「接收所有消息」/机器人不是管理员/状态未确认）时
+            # 不采集、不进入待审队列，也不调用 LLM 审核。
+            if not has_review_permission(self.registry.get(group_openid)):
+                return
             cfg = self._group_cfg(group_openid)
             record = extract_message(
                 event,
@@ -731,6 +770,9 @@ class QQGroupGuardPlugin(Star):
             cfg = self._group_cfg(group_openid)
             if not bool(cfg.get("enabled", True)):
                 return 0
+            if not has_review_permission(self.registry.get(group_openid)):
+                self._drop_pending(group_openid, "no_permission")
+                return 0
             if fast_only and not bool(cfg.get("fast_scan_enabled", False)):
                 return 0
             circuit = self.punisher.circuit.status(group_openid, time.time())
@@ -904,8 +946,9 @@ class QQGroupGuardPlugin(Star):
                 if now >= next_run:
                     count = await self.permissions.poll_all()
                     await self.registry.save()
+                    self._drop_unreviewable_pending()
                     cfg = self._global_config()
-                    interval = max(60, int(cfg.get("permission_poll_minutes") or 10) * 60)
+                    interval = max(60, int(cfg.get("permission_poll_minutes") or 1) * 60)
                     next_run = time.time() + interval
                     logger.debug(f"[QQGroupGuard] 权限轮询完成 {count} 个群，下次约 {interval} 秒后")
                 await asyncio.sleep(max(1.0, min(15.0, next_run - time.time())))
@@ -1047,6 +1090,7 @@ class QQGroupGuardPlugin(Star):
             "checked_at": str(record.get("checked_at") or ""),
             "member_role": str(record.get("member_role") or ""),
             "permissions": panel_permissions(record),
+            "can_review": has_review_permission(record),
             "hint": build_permission_hint(record),
             "kick_disabled": bool(record.get("kick_disabled")),
         }

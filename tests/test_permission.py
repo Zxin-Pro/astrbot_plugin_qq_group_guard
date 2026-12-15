@@ -10,6 +10,7 @@ from astrbot_plugin_qq_group_guard.permission import (
     can_kick,
     can_mute,
     can_recall_others,
+    has_review_permission,
     map_bot_state,
     panel_permissions,
 )
@@ -140,3 +141,14 @@ async def test_permission_11253_backoff_and_success(tmp_path):
     assert rec["group_name"] == "测试群"
     assert rec["all_message_permission"] is True
     assert can_mute(rec) and can_kick(rec) and can_recall_others(rec)
+
+
+def test_has_review_permission_requires_all_messages_and_admin():
+    base = {"status": "ok", "all_message_permission": True, "is_group_admin": True}
+    assert has_review_permission(base) is True
+    assert has_review_permission({**base, "status": "unknown"}) is False
+    assert has_review_permission({**base, "status": "no_permission_11253"}) is False
+    assert has_review_permission({**base, "status": "error"}) is False
+    assert has_review_permission({**base, "all_message_permission": False}) is False
+    assert has_review_permission({**base, "is_group_admin": False}) is False
+    assert has_review_permission(None) is False
