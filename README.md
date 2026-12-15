@@ -3,10 +3,14 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.7
+- 版本：1.0.8
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.8 变更
+
+- 待审队列不再堆积「不参加审核」的消息：群主/管理员（`exempt_roles`）、`exempt_member_openids`、`whitelist_patterns` 命中、文本长度 < `min_text_length` 的待审消息，会在每轮审核开始时直接标记为 `reviewed`（`verdict=skipped`、`reason=exempt_role/exempt_member/whitelist/too_short`）；消息仍保留在缓冲区作为上下文，但不再计入待审队列。
 
 ### 1.0.7 变更
 

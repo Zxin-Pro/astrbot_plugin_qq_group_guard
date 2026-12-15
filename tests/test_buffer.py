@@ -192,3 +192,39 @@ async def test_no_review_permission_skips_llm_and_drops_pending(plugin, monkeypa
     assert buf.pending_records() == []
     assert buf.get("m-noperm").verdict == "dropped"
     assert buf.get("m-noperm").review_reason == "no_permission"
+
+@pytest.mark.asyncio
+async def test_unreviewable_pending_is_closed_not_left_in_queue(plugin, monkeypatch):
+    """群主/管理员、过短消息等不参与审核的消息不应一直挂在待审队列里。"""
+    gid = "G87654321"
+    plugin.registry.ensure_group(gid, platform_id="qq_official")
+    plugin.registry.update(
+        gid,
+        {
+            "status": "ok",
+            "all_message_permission": True,
+            "is_group_admin": True,
+        },
+    )
+    admin_rec = _record("m-admin", gid=gid, text="管理员发言内容", uid="u-admin")
+    admin_rec.role = "admin"
+    short_rec = _record("m-short", gid=gid, text="哦", uid="u2")
+    ok_rec = _record("m-ok", gid=gid, text="普通成员的消息", uid="u3")
+    for rec in (admin_rec, short_rec, ok_rec):
+        plugin.buffers.add_message(rec, fast_scan_enabled=False, fast_scan_patterns=[])
+
+    async def fake_eval(candidates, context, rules, cfg):
+        return {}
+
+    monkeypatch.setattr(plugin.judge_engine, "evaluate_batch", fake_eval)
+
+    assert await plugin.review_once(gid) == 1
+    buf = plugin.buffers.get_buffer(gid, create=False)
+    assert buf.get("m-admin").status == "reviewed"
+    assert buf.get("m-admin").verdict == "skipped"
+    assert buf.get("m-admin").review_reason == "exempt_role"
+    assert buf.get("m-short").verdict == "skipped"
+    assert buf.get("m-short").review_reason == "too_short"
+    assert buf.get("m-ok").status == "reviewed"
+    assert buf.pending_records() == []
+    assert plugin.buffers.pending_count(gid) == 0

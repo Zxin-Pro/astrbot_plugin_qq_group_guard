@@ -470,6 +470,39 @@ class QQGroupGuardPlugin(Star):
                 continue
             self._drop_pending(gid, "no_permission")
 
+    def _close_unreviewable_pending(
+        self,
+        group_openid: str,
+        buffer: Any,
+        skip_reason_fn: Any,
+        min_len: int,
+    ) -> int:
+        """把不参加审核的待审消息（豁免角色/白名单/过短文本）标记为已跳过。
+
+        这些消息按规则永远不会被审核，若不处理会一直挂在「待审队列」里，
+        让人误以为插件漏审。这里直接收尾为 reviewed/skipped，保留在缓冲区作为上下文。
+        """
+        grouped: dict[str, list[str]] = {}
+        for rec in buffer.pending_records():
+            try:
+                reason = str(skip_reason_fn(rec) or "")
+            except Exception:
+                reason = ""
+            if not reason and len((rec.text or "").strip()) < min_len:
+                reason = "too_short"
+            if reason:
+                grouped.setdefault(reason, []).append(rec.message_id)
+        total = 0
+        for reason, ids in grouped.items():
+            buffer.mark_reviewed(ids, verdict="skipped", reason=reason)
+            total += len(ids)
+        if total:
+            detail = ", ".join(f"{k}={len(v)}" for k, v in grouped.items())
+            logger.info(
+                f"[QQGroupGuard] 群 {group_openid} 已跳过 {total} 条不可审消息（{detail}）"
+            )
+        return total
+
     def _enabled_group_ids(self, cfg: dict | None = None) -> list[str]:
         global_cfg = cfg if cfg is not None else self._global_config()
         gids = {str(rec.get("group_openid") or "") for rec in self.registry.all()}
@@ -799,16 +832,27 @@ class QQGroupGuardPlugin(Star):
                         f"[QQGroupGuard] 忽略无效白名单正则 {pattern!r}: {exc}"
                     )
 
-            def _eligible(record: MessageRecord) -> bool:
+            def _skip_reason(record: MessageRecord) -> str:
                 if str(record.role or "member").lower() in exempt_roles:
-                    return False
+                    return "exempt_role"
                 if record.sender_openid and record.sender_openid in exempt_ids:
-                    return False
+                    return "exempt_member"
                 if whitelist and any(p.search(record.text or "") for p in whitelist):
-                    return False
-                return True
+                    return "whitelist"
+                return ""
 
             min_len = max(0, int(cfg.get("min_text_length") or 0))
+
+            def _eligible(record: MessageRecord) -> bool:
+                if _skip_reason(record):
+                    return False
+                return len((record.text or "").strip()) >= min_len
+
+            # 不参加审核的消息（群主/管理员、白名单、过短文本）不留在待审队列里，
+            # 否则面板上会一直显示「待审 N 条」却永远不会被审核。
+            if not fast_only:
+                self._close_unreviewable_pending(group_openid, buffer, _skip_reason, min_len)
+
             max_batch = max(1, int(cfg.get("max_batch_size") or 200))
             max_batches = max(0, int(cfg.get("max_batches_per_round") or 0))
             cap = max_batch * max_batches if max_batches > 0 else None
