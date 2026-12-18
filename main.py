@@ -46,6 +46,7 @@ from .punish import Punisher
 from .qq_api import QQAPIError, QQGroupAPI
 from .rules import (
     builtin_rules,
+    clamp_mute_minutes,
     effective_config,
     find_rule,
     get_enabled_rules,
@@ -1254,6 +1255,172 @@ class QQGroupGuardPlugin(Star):
             "limit": limit,
             "offset": offset,
         }
+
+    # --------------------------------------------------------------- LLM 工具
+    def _llm_tool_record(self, event: AstrMessageEvent) -> MessageRecord | None:
+        try:
+            cfg = self._global_config()
+            return extract_message(
+                event,
+                timezone_name=str(cfg.get("timezone") or "Asia/Shanghai"),
+                max_text_length=2000,
+                judge_non_text=False,
+            )
+        except Exception:
+            return None
+
+    def _llm_tool_precheck(
+        self, event: AstrMessageEvent
+    ) -> tuple[dict, str, str, MessageRecord | None]:
+        """校验 LLM 工具调用环境：返回 (cfg, group_openid, error, record)。"""
+        cfg = self._global_config()
+        if not bool(cfg.get("llm_tool_enabled", True)):
+            return cfg, "", "超绝群管理的 LLM 工具已在插件配置中关闭（llm_tool_enabled=false）。", None
+        try:
+            group_openid = str(event.get_group_id() or "").strip()
+        except Exception:
+            group_openid = ""
+        if not group_openid:
+            return cfg, "", "该工具只能在 QQ 群聊中使用。", None
+        record = self._llm_tool_record(event)
+        if bool(cfg.get("llm_tool_admin_only", True)):
+            role = str(record.role or "").lower() if record is not None else ""
+            if role not in ("owner", "admin"):
+                return cfg, group_openid, "只有群主或管理员可以使用这个工具。", record
+        return cfg, group_openid, "", record
+
+    def _resolve_member_openid(
+        self, group_openid: str, member: str, record: MessageRecord | None = None
+    ) -> str:
+        """把 @昵称 / 群昵称 / member_openid 解析成成员 openid。"""
+        text = str(member or "").strip().lstrip("@").strip()
+        if not text:
+            return ""
+        mentions: list[dict] = []
+        if record is not None and isinstance(record.mentions, list):
+            mentions.extend(m for m in record.mentions if isinstance(m, dict))
+        buf = self.buffers.get_buffer(group_openid, create=False)
+        if buf is not None:
+            for rec in buf.all_records():
+                if isinstance(rec.mentions, list):
+                    mentions.extend(m for m in rec.mentions if isinstance(m, dict))
+        for mention in mentions:
+            ids = {str(mention.get("member_openid") or ""), str(mention.get("id") or "")}
+            names = {str(mention.get("nickname") or ""), str(mention.get("username") or "")}
+            if text in ids:
+                return str(mention.get("member_openid") or mention.get("id") or "")
+            if text in names:
+                return str(mention.get("member_openid") or mention.get("id") or "")
+        if buf is not None:
+            for rec in reversed(list(buf.all_records())):
+                if str(rec.sender_openid or "") == text:
+                    return str(rec.sender_openid)
+                if str(rec.nickname or "").strip() == text:
+                    return str(rec.sender_openid or "")
+        if OPENID_RE.fullmatch(text) and len(text) >= 16:
+            return text
+        return ""
+
+    @filter.llm_tool(name="qq_group_mute_member")
+    async def llm_tool_mute_member(
+        self,
+        event: AstrMessageEvent,
+        member: str,
+        minutes: int = 10,
+        reason: str = "",
+    ) -> str:
+        """禁言 QQ 群成员（超绝群管理工具）。
+
+        当群主/管理员要求禁言某位成员，或你判断某成员需要被禁言时调用。
+        要求机器人在本群是管理员并拥有禁言权限；禁言时长受插件「最大禁言分钟」限制。
+
+        Args:
+            member(string): 要禁言的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
+            minutes(number): 禁言分钟数，默认 10。
+            reason(string): 禁言原因（写入日志）。
+        """
+        cfg, group_openid, error, record = self._llm_tool_precheck(event)
+        if error:
+            return f"[禁言失败] {error}"
+        try:
+            wanted = int(float(minutes))
+        except (TypeError, ValueError):
+            wanted = int(cfg.get("default_mute_minutes") or 10)
+        minutes_clamped = clamp_mute_minutes(wanted, cfg)
+        member_openid = self._resolve_member_openid(group_openid, member, record)
+        if not member_openid:
+            return (
+                f"[禁言失败] 无法识别成员「{str(member or '').strip()}」："
+                "请 @ 该成员，或直接提供 member_openid。"
+            )
+        if bool(cfg.get("dry_run", True)):
+            return f"[演练模式] 未实际禁言 {member_openid} {minutes_clamped} 分钟（dry_run=true）。"
+        tz = resolve_timezone(cfg.get("timezone"))
+        expire_at = format_rfc3339(time.time() + minutes_clamped * 60.0, tz)
+        try:
+            await self.api.set_mute(group_openid, member_openid, expire_at)
+        except Exception as exc:
+            logger.warning(
+                f"[QQGroupGuard] LLM 工具禁言失败 群={group_openid} 成员={member_openid}: {exc}"
+            )
+            return f"[禁言失败] {exc}"
+        logger.info(
+            f"[QQGroupGuard] LLM 工具禁言 群={group_openid} 成员={member_openid} "
+            f"分钟={minutes_clamped} 原因={reason or '-'}"
+        )
+        return f"[已禁言] {member} 禁言 {minutes_clamped} 分钟，原因：{reason or '未说明'}。"
+
+    @filter.llm_tool(name="qq_group_recall_message")
+    async def llm_tool_recall_message(
+        self,
+        event: AstrMessageEvent,
+        message_id: str = "",
+        keyword: str = "",
+        reason: str = "",
+    ) -> str:
+        """撤回 QQ 群聊消息（超绝群管理工具）。
+
+        当群主/管理员要求撤回某条消息，或你判断某条消息需要撤回时调用。
+        可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
+
+        Args:
+            message_id(string): 要撤回的消息 ID，不知道可留空。
+            keyword(string): 没有 message_id 时，用关键词在最近群聊记录里查找最近一条匹配的消息。
+            reason(string): 撤回原因（写入日志）。
+        """
+        cfg, group_openid, error, record = self._llm_tool_precheck(event)
+        if error:
+            return f"[撤回失败] {error}"
+        target = str(message_id or "").strip()
+        buf = self.buffers.get_buffer(group_openid, create=False)
+        if not target and record is not None:
+            target = str(record.quote_msg_idx or "").strip()
+        keyword_text = str(keyword or "").strip().lower()
+        if not target and keyword_text and buf is not None:
+            for rec in reversed(list(buf.all_records())):
+                if keyword_text in str(rec.text or "").lower():
+                    target = str(rec.message_id or "")
+                    break
+        if not target:
+            return (
+                "[撤回失败] 找不到要撤回的消息：请提供 message_id，"
+                "或让用户回复/引用那条消息后重试，或用 keyword 指定关键词。"
+            )
+        if bool(cfg.get("dry_run", True)):
+            return f"[演练模式] 未实际撤回消息 {target}（dry_run=true）。"
+        try:
+            await self.api.recall_message(group_openid, target)
+        except Exception as exc:
+            logger.warning(
+                f"[QQGroupGuard] LLM 工具撤回失败 群={group_openid} 消息={target}: {exc}"
+            )
+            return f"[撤回失败] {exc}"
+        if buf is not None and buf.get(target) is not None:
+            buf.mark_reviewed([target], verdict="recalled", reason="llm_tool_recall")
+        logger.info(
+            f"[QQGroupGuard] LLM 工具撤回 群={group_openid} 消息={target} 原因={reason or '-'}"
+        )
+        return f"[已撤回] 消息 {target[:20]}… 原因：{reason or '未说明'}。"
 
     # ---------------------------------------------------------------- panel API
     def _register_web_apis(self) -> None:

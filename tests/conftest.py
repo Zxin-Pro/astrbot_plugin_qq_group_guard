@@ -53,12 +53,19 @@ def _install_astrbot_stubs():
     event_mod.EventMessageType = EventMessageType
     event_mod.PlatformAdapterType = PlatformAdapterType
     event_mod.AstrMessageEvent = AstrMessageEvent
+    def llm_tool_decorator(*args, **kwargs):
+        def deco(func):
+            return func
+
+        return deco
+
     event_mod.filter = types.SimpleNamespace(
         EventMessageType=EventMessageType,
         PlatformAdapterType=PlatformAdapterType,
         event_message_type=identity_decorator,
         platform_adapter_type=identity_decorator,
         command=identity_decorator,
+        llm_tool=llm_tool_decorator,
     )
 
     platform_mod = types.ModuleType("astrbot.api.platform")

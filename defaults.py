@@ -11,7 +11,7 @@ from typing import Any
 
 PLUGIN_NAME = "astrbot_plugin_qq_group_guard"
 PLUGIN_DISPLAY_NAME = "超绝群管理"
-PLUGIN_VERSION = "1.0.11"
+PLUGIN_VERSION = "1.0.12"
 PLUGIN_REPO = "https://github.com/Zxin-Pro/astrbot_plugin_qq_group_guard"
 
 _SCHEMA_PATH = Path(__file__).with_name("_conf_schema.json")
@@ -75,6 +75,9 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
     "link_max_urls_per_message": {"type": "int", "min": 0, "max": 10, "category": "链接检测"},
     "link_preview_chars": {"type": "int", "min": 100, "max": 4000, "category": "链接检测"},
 
+    "llm_tool_enabled": {"type": "bool", "category": "LLM 工具"},
+    "llm_tool_admin_only": {"type": "bool", "category": "LLM 工具"},
+
     "tier_warn_max_confidence": {"type": "int", "min": 0, "max": 100, "category": "误判防护与熔断"},
     "tier_mute_max_confidence": {"type": "int", "min": 0, "max": 100, "category": "误判防护与熔断"},
     "kick_min_confidence": {"type": "int", "min": 0, "max": 100, "category": "误判防护与熔断"},
@@ -121,6 +124,7 @@ SETTINGS_CATEGORY_ORDER = [
     "权限检测",
     "LLM",
     "链接检测",
+    "LLM 工具",
     "误判防护与熔断",
     "处罚动作",
     "群组与通知",

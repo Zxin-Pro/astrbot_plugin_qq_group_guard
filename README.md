@@ -3,10 +3,14 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.11
+- 版本：1.0.12
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.12 变更
+
+- **禁言/撤回作为 LLM 工具**：向 AstrBot 的聊天模型注册两个函数工具 `qq_group_mute_member`（禁言成员）和 `qq_group_recall_message`（撤回消息），模型可在群主/管理员要求或自行判断时调用；仅 QQ 群聊有效、默认仅群主/管理员可触发（`llm_tool_admin_only`），`dry_run` 时只返回演练结果；不影响定时审核的自动处罚（撤回成功会标记该消息已审，避免重复处罚）。配置：`llm_tool_enabled`（默认开）、`llm_tool_admin_only`（默认开）。
 
 ### 1.0.11 变更
 
@@ -171,6 +175,8 @@
 | `link_fetch_timeout_seconds` | int | 8 | 单个链接抓取超时（秒） |
 | `link_max_urls_per_message` | int | 2 | 每条消息最多抓取链接数（每轮最多 10 个不同网址） |
 | `link_preview_chars` | int | 600 | 网页正文摘要最大字数 |
+| `llm_tool_enabled` | bool | true | 把禁言/撤回注册为 LLM 函数工具，由聊天模型自行调用 |
+| `llm_tool_admin_only` | bool | true | 只有群主/管理员能触发 LLM 工具禁言/撤回 |
 
 ### 误判防护与熔断
 | 配置键 | 类型 | 默认值 | 说明 |
@@ -295,6 +301,21 @@
 - **图片看图**：`review_images=true`（默认）时，窗口内图片附件的 URL 会通过 AstrBot 的 `image_urls` 传给多模态模型（每轮最多 `max_images_per_window` 张）；模型不支持看图时可关闭该开关，仍用占位文本与元数据审核。
 - **规则自定义扩展**：规则新增 `category`、`extra_instruction`（规则专属补充判定说明）、`min_confidence`（该规则最低置信度）、`regex_patterns`（正则粗筛提示）、`match_types`（适用消息类型限制）。`keywords` / `regex_patterns` 命中会以 `hint_rules` 提示给模型（仅供参考，不直接定罪）。
 - **内置「中转站/同行引流广告」规则**（`relay_ad`，默认启用）：识别在群里宣传其他 API 中转站/渠道、发注册链接/邀请码、声称更便宜、拉人进群、拼车/代充等；正常咨询/比较价格不判违规。配合 60 秒审核 + 默认阶梯，第 1 次违规 = 撤回 + @警告。
+
+### 4.8 LLM 函数工具（禁言 / 撤回）
+
+`llm_tool_enabled=true`（默认）时，插件向 AstrBot 的 LLM 注册两个函数工具（function calling），聊天模型可以在群主/管理员提出要求、或它自己判断需要时直接调用：
+
+| 工具名 | 作用 | 参数 |
+|---|---|---|
+| `qq_group_mute_member` | 禁言群成员 | `member`（@昵称 / 群昵称 / member_openid）、`minutes`（默认 10，受 `max_mute_minutes` 限制）、`reason` |
+| `qq_group_recall_message` | 撤回群消息 | `message_id`（可留空 → 自动用当前回复/引用那条）、`keyword`（按最近聊天文本找最近一条匹配）、`reason` |
+
+约束与说明：
+- 仅 QQ 群聊有效；`llm_tool_admin_only=true`（默认）时只有群主/管理员的消息能触发，普通成员无效；
+- `dry_run=true` 时工具只返回演练结果，不调用 QQ 接口；
+- `member` 解析顺序：消息/@ 提及 → 最近群聊记录里的群昵称 → 直接当作 openid；
+- 与定时审核的自动处罚互不影响；工具撤回成功后会把该消息标记已审（`verdict=recalled`），避免再次被审核处罚。
 
 ---
 

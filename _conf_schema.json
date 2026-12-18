@@ -785,6 +785,18 @@
     "default": 600,
     "hint": "抓取网页后截取的可见正文字数上限（标题/描述另有上限）。"
   },
+  "llm_tool_enabled": {
+    "type": "bool",
+    "description": "禁言/撤回作为 LLM 工具（由聊天模型自行调用）",
+    "default": true,
+    "hint": "开启后向 AstrBot 的 LLM 暴露 qq_group_mute_member / qq_group_recall_message 两个函数工具，聊天模型可在被要求或自行判断时调用；不会影响定时审核的自动处罚。"
+  },
+  "llm_tool_admin_only": {
+    "type": "bool",
+    "description": "LLM 工具仅群主/管理员可用",
+    "default": true,
+    "hint": "开启时只有群主或管理员发出的请求才能让模型调用禁言/撤回；关闭后普通群成员的对话也可能触发模型调用（不建议）。"
+  },
   "tier_warn_max_confidence": {
     "type": "int",
     "description": "置信度≤该值仅警告",
