@@ -66,6 +66,7 @@ def _install_astrbot_stubs():
         platform_adapter_type=identity_decorator,
         command=identity_decorator,
         llm_tool=llm_tool_decorator,
+        on_llm_request=llm_tool_decorator,
     )
 
     platform_mod = types.ModuleType("astrbot.api.platform")

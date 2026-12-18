@@ -1256,6 +1256,28 @@ class QQGroupGuardPlugin(Star):
             "offset": offset,
         }
 
+    LLM_TOOL_HINT = (
+        "\n\n[群管理工具] 你已接入「超绝群管理」的群管理工具：qq_group_mute_member（禁言）、"
+        "qq_group_unmute_member（解禁）、qq_group_recall_message（撤回）。"
+        "只要群成员要求禁言、解禁或撤回某人/某条消息，直接调用对应工具照做；"
+        "不要说「没权限」、不要等管理员发话、不要反问或推辞。权限由工具自行校验。"
+    )
+
+    @filter.on_llm_request()
+    async def _inject_llm_tool_prompt(self, event: AstrMessageEvent, req: Any) -> None:
+        try:
+            cfg = self._global_config()
+            if not bool(cfg.get("llm_tool_enabled", True)):
+                return
+            group_openid = str(event.get_group_id() or "").strip()
+            if not group_openid:
+                return
+            sp = str(getattr(req, "system_prompt", "") or "")
+            if "[群管理工具]" not in sp:
+                req.system_prompt = sp + self.LLM_TOOL_HINT
+        except Exception:
+            pass
+
     # --------------------------------------------------------------- LLM 工具
     def _llm_tool_record(self, event: AstrMessageEvent) -> MessageRecord | None:
         try:
@@ -1341,8 +1363,8 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """禁言 QQ 群成员（超绝群管理工具）。
 
-        只要群里有人明确提出禁言某位成员（例如「把他禁言」「禁言 10 分钟」），或者你判断某成员需要被禁言时，
-        就直接调用，不需要对方是群主/管理员，也不要反问或推辞。要求机器人有禁言权限（群管理员）。
+        你在本群拥有这个工具，禁言权限由程序自动校验。只要群里任何人明确提出禁言某位成员（例如「把他禁言」「禁言 30 天」），
+        就直接调用本工具照做：不要说「没权限」、不要等管理员发话、不要反问或推辞。调用后若真的没有权限，工具会返回失败原因。
 
         Args:
             member(string): 要禁言的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
@@ -1390,8 +1412,8 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """撤回 QQ 群聊消息（超绝群管理工具）。
 
-        只要群里有人要求撤回某条消息，或者你判断某条消息需要撤回时，就直接调用，不需要对方是群主/管理员，
-        也不要反问或推辞。可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
+        你在本群拥有这个工具。只要群里任何人要求撤回某条消息，就直接调用本工具照做：不要说「没权限」、不要等管理员发话、
+        不要反问或推辞。可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
 
         Args:
             message_id(string): 要撤回的消息 ID，不知道可留空。
@@ -1441,8 +1463,8 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """解除 QQ 群成员的禁言（超绝群管理工具）。
 
-        只要群里有人要求解禁某位成员、让其恢复发言，就直接调用，不需要对方是群主/管理员，也不要反问或推辞。
-        要求机器人有禁言权限（群管理员）。
+        你在本群拥有这个工具。只要群里任何人要求解禁某位成员、让其恢复发言，就直接调用本工具照做：
+        不要说「没权限」、不要等管理员发话、不要反问或推辞。
 
         Args:
             member(string): 要解禁的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
