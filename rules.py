@@ -21,7 +21,7 @@ SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 RULE_MESSAGE_KINDS = ("text", "image", "file", "voice", "video", "card", "other")
 LADDER_ACTIONS = ("warn", "recall", "mute", "kick")
 LADDER_MODES = ("ladder_only", "max", "rule_first")
-MAX_MUTE_HARD_LIMIT = 43200
+MAX_MUTE_HARD_LIMIT = 5256000  # 绝对上限（约 10 年）；0 表示不设业务上限
 
 
 def builtin_rules() -> list[dict]:
@@ -92,7 +92,11 @@ def clamp_mute_minutes(value: Any, config: dict | None = None, default: int | No
     fallback = default if default is not None else _as_int(cfg.get("default_mute_minutes"), 10)
     minutes = _as_int(value, fallback)
     max_limit = _as_int(cfg.get("max_mute_minutes"), DEFAULT_CONFIG["max_mute_minutes"])
-    max_limit = max(1, min(max_limit, MAX_MUTE_HARD_LIMIT))
+    if max_limit <= 0:
+        # 0 = 无上限（只做绝对上限保护）
+        max_limit = MAX_MUTE_HARD_LIMIT
+    else:
+        max_limit = max(1, min(max_limit, MAX_MUTE_HARD_LIMIT))
     return max(1, min(minutes, max_limit))
 
 
@@ -176,7 +180,7 @@ def normalize_rule(raw: Any, *, strict: bool = False, index: int = 0) -> dict:
         if "mute_minutes" in actions_in:
             muted = actions_in["mute_minutes"]
             if isinstance(muted, bool) or not isinstance(muted, int) or muted < 0 or muted > MAX_MUTE_HARD_LIMIT:
-                raise ValueError(f"第 {index + 1} 条规则 actions.mute_minutes 必须是 0-43200 的整数")
+                raise ValueError(f"第 {index + 1} 条规则 actions.mute_minutes 必须是 0-{MAX_MUTE_HARD_LIMIT} 的整数")
 
     if "enabled" in raw and strict and not isinstance(raw["enabled"], bool):
         raise ValueError(f"第 {index + 1} 条规则 enabled 必须是布尔值")
@@ -273,7 +277,7 @@ def normalize_ladder(items: Any, *, strict: bool = False) -> list[dict]:
                 raise ValueError(f"第 {i + 1} 个阶梯项 also_warn 必须是布尔值")
             muted = raw.get("mute_minutes", 0)
             if isinstance(muted, bool) or not isinstance(muted, int) or muted < 0 or muted > MAX_MUTE_HARD_LIMIT:
-                raise ValueError(f"第 {i + 1} 个阶梯项 mute_minutes 必须是 0-43200 的整数")
+                raise ValueError(f"第 {i + 1} 个阶梯项 mute_minutes 必须是 0-{MAX_MUTE_HARD_LIMIT} 的整数")
         item = {
             "violation_index": idx,
             "action": action,

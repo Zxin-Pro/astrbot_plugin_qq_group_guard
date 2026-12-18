@@ -3,10 +3,14 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.15
+- 版本：1.0.16
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.16 变更
+
+- 禁言上限改为可无上限：`max_mute_minutes=0`（新默认）表示不限制单次禁言时长（只保留 5256000 分钟 ≈ 10 年的绝对保护上限）；填正整数仍按该值截断。规则/阶梯里的 `mute_minutes` 校验上限也放宽到 5256000，LLM 工具禁言同样适用。
 
 ### 1.0.15 变更
 
@@ -214,7 +218,7 @@
 | `recall_max_age_seconds` | int | 110 | 撤回最大消息年龄（秒） |
 | `enable_mute` | bool | true | 允许禁言 |
 | `default_mute_minutes` | int | 10 | 默认禁言分钟数 |
-| `max_mute_minutes` | int | 10080 | 单次禁言上限（分钟） |
+| `max_mute_minutes` | int | 0 | 单次禁言上限（分钟；0 = 无上限，仅 10 年绝对上限保护） |
 | `enable_kick` | bool | true | 允许移出群 |
 | `kick_requires_authorization` | bool | true | 踢人前必须确认 remove_member 授权 |
 | `ladder` | template_list | 4 条默认阶梯 | 同日违规次数处罚阶梯 |
@@ -427,7 +431,7 @@ AstrBot Dashboard → 插件列表 →「超绝群管理」详情页（metadata 
 - **豁免**：`exempt_roles`（默认 owner/admin）、`exempt_member_openids`、`whitelist_patterns`（正则）；机器人自身消息在提取阶段过滤。
 - **置信度上限**：≤`tier_warn_max_confidence`（默认 75）只警告（不追加禁言/踢出，但**撤回照常执行**）；≤`tier_mute_max_confidence`（默认 90）不能踢；踢出还需 `enable_kick` 与 `kick_min_confidence`（默认 95）。
 - **审核权限门槛**：只有通过权限检测（`status=ok` +「接收所有消息」开启 + 机器人是群管理员）的群才会采集、送审；无权限的群不采集、不进入待审队列、不调用 LLM，其既有待审消息会被标记为 `dropped/no_permission` 丢弃。权限每 `permission_poll_minutes`（默认 1 分钟）轮询一次，新群登记时立即检测一次。
-- **动作不信任 LLM**：LLM 返回的 `suggested_action` / `mute_minutes` 只做展示，不直接执行；最终动作来自配置阶梯/规则，且禁言时长被限制在 `[1, max_mute_minutes]`。
+- **动作不信任 LLM**：LLM 返回的 `suggested_action` / `mute_minutes` 只做展示，不直接执行；最终动作来自配置阶梯/规则，且禁言时长被限制在 `[1, max_mute_minutes]`（`max_mute_minutes=0` 时不设业务上限，仅 `5256000` 分钟绝对上限保护）。
 - **合并 / 幂等 / 冷却**：同用户 `merge_window_seconds` 内多条合并（取最严重）；每个 `message_id` 只处理一次（内存 + 磁盘）；同用户同群 `user_cooldown_seconds` 内不重复处罚（默认 0，即不启用冷却）。
 - **熔断**：每群每 10 分钟最多处罚 `max_punishments_per_10min`（默认 5）次；超过后暂停 `circuit_break_minutes` 分钟；连续 LLM 失败达到 `llm_fail_circuit_threshold`（默认 3）也触发熔断；有审计群时发送熔断通知。
 - **dry-run**：完整流程、完整统计与演练计数，但不调用任何处罚写接口；演练计数与真实计数分开存储，不污染真实阶梯。

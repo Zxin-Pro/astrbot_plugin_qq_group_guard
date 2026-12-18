@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
 from .rules import (
+    MAX_MUTE_HARD_LIMIT,
     clamp_mute_minutes,
     config_int,
     find_rule,
@@ -604,7 +605,7 @@ class JudgeEngine:
             mute_minutes = 0
             raw_mute = item.get("mute_minutes")
             if isinstance(raw_mute, (int, float)) and not isinstance(raw_mute, bool):
-                mute_minutes = max(0, min(43200, int(raw_mute)))
+                mute_minutes = max(0, min(MAX_MUTE_HARD_LIMIT, int(raw_mute)))
             reason = str(item.get("reason") or "")
             normalized = {
                 "message_id": mid,

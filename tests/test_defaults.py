@@ -33,7 +33,7 @@ def test_required_defaults_match_prompt():
     assert DEFAULT_CONFIG["review_threshold"] == 60
     assert DEFAULT_CONFIG["second_review_threshold"] == 60
     assert DEFAULT_CONFIG["user_cooldown_seconds"] == 0
-    assert PLUGIN_VERSION == "1.0.15"
+    assert PLUGIN_VERSION == "1.0.16"
 
 
 def test_builtin_rules_default_disabled_and_six():

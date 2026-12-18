@@ -549,3 +549,13 @@ async def test_recall_runs_for_confirmed_violation_below_tier_warn(tmp_path):
     assert ("recall_message", GID, "m1") in api.calls
     assert rec["actions"]["recall"] is True
     assert rec["results"].get("degraded") == "confidence_warn_only"
+
+
+def test_mute_minutes_unlimited_by_default_and_when_zero():
+    from astrbot_plugin_qq_group_guard.rules import MAX_MUTE_HARD_LIMIT, clamp_mute_minutes
+
+    cfg = {"max_mute_minutes": 0}
+    assert clamp_mute_minutes(30 * 24 * 60, cfg) == 43200  # 30 天不再被 7 天截断
+    assert clamp_mute_minutes(99999999, cfg) == MAX_MUTE_HARD_LIMIT
+    # 显式设置上限时仍然生效
+    assert clamp_mute_minutes(20000, {"max_mute_minutes": 10080}) == 10080

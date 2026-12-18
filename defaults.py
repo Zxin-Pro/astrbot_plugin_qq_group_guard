@@ -11,7 +11,7 @@ from typing import Any
 
 PLUGIN_NAME = "astrbot_plugin_qq_group_guard"
 PLUGIN_DISPLAY_NAME = "超绝群管理"
-PLUGIN_VERSION = "1.0.15"
+PLUGIN_VERSION = "1.0.16"
 PLUGIN_REPO = "https://github.com/Zxin-Pro/astrbot_plugin_qq_group_guard"
 
 _SCHEMA_PATH = Path(__file__).with_name("_conf_schema.json")
@@ -94,8 +94,8 @@ SETTINGS_SPEC: dict[str, dict[str, Any]] = {
     "enable_recall": {"type": "bool", "category": "处罚动作"},
     "recall_max_age_seconds": {"type": "int", "min": 0, "max": 120, "category": "处罚动作"},
     "enable_mute": {"type": "bool", "category": "处罚动作"},
-    "default_mute_minutes": {"type": "int", "min": 1, "max": 43200, "category": "处罚动作"},
-    "max_mute_minutes": {"type": "int", "min": 1, "max": 43200, "category": "处罚动作"},
+    "default_mute_minutes": {"type": "int", "min": 1, "max": 5256000, "category": "处罚动作"},
+    "max_mute_minutes": {"type": "int", "min": 0, "max": 5256000, "category": "处罚动作"},
     "enable_kick": {"type": "bool", "category": "处罚动作"},
     "kick_requires_authorization": {"type": "bool", "category": "处罚动作"},
     "ladder_mode": {

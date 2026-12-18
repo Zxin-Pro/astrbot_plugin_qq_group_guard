@@ -901,9 +901,9 @@
   },
   "max_mute_minutes": {
     "type": "int",
-    "description": "单次禁言上限（分钟）",
-    "default": 10080,
-    "hint": "默认 10080 = 7 天；平台硬上限 43200 = 30 天。所有禁言时长会被 clamp 到 [1, min(max_mute_minutes, 43200)]。"
+    "description": "单次禁言上限（分钟，0 = 无上限）",
+    "default": 0,
+    "hint": "0 = 无上限（默认）；填正整数则所有禁言时长最多到该值。系统仅做 5256000 分钟（约 10 年）的绝对上限保护。"
   },
   "enable_kick": {
     "type": "bool",
