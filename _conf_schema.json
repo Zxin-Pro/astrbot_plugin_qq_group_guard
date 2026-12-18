@@ -761,6 +761,30 @@
     "default": 8,
     "hint": "每次整窗审核传给多模态模型的最大图片数量，避免请求过大。"
   },
+  "link_check_enabled": {
+    "type": "bool",
+    "description": "链接检测（抓取网页判断是否有害）",
+    "default": true,
+    "hint": "开启后，消息里出现的网址会被只读抓取一次（标题/描述/正文摘要），随消息一起交给 LLM 判断该网站是否有害；抓取失败或页面正常不会仅因链接判违规。"
+  },
+  "link_fetch_timeout_seconds": {
+    "type": "int",
+    "description": "链接抓取超时（秒）",
+    "default": 8,
+    "hint": "单个网址最长等待时间；超时按抓取失败处理，不影响正常审核。"
+  },
+  "link_max_urls_per_message": {
+    "type": "int",
+    "description": "每条消息最多抓取链接数",
+    "default": 2,
+    "hint": "单条消息里只抓取前几个链接；每轮审核总共最多抓取 10 个不同网址。"
+  },
+  "link_preview_chars": {
+    "type": "int",
+    "description": "网页正文摘要最大字数",
+    "default": 600,
+    "hint": "抓取网页后截取的可见正文字数上限（标题/描述另有上限）。"
+  },
   "tier_warn_max_confidence": {
     "type": "int",
     "description": "置信度≤该值仅警告",

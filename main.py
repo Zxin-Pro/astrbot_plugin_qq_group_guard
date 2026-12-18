@@ -34,6 +34,7 @@ from .defaults import (
     setting_description,
 )
 from .judge import CandidateResult, JudgeEngine
+from .linkcheck import LinkPreviewer
 from .logs import RingLogHandler, attach_ring_handler, detach_ring_handler
 from .permission import (
     PermissionManager,
@@ -156,6 +157,7 @@ class QQGroupGuardPlugin(Star):
             self._llm_generate,
             on_llm_call=self._on_llm_call,
         )
+        self.link_previewer = LinkPreviewer()
         self.punisher = Punisher(
             self.api,
             self.permissions,
@@ -732,6 +734,54 @@ class QQGroupGuardPlugin(Star):
             item["image_urls"] = self._record_image_urls(record)
         return item
 
+    async def _attach_link_previews(self, candidates: list[dict], cfg: dict) -> None:
+        """给含网址的候选消息附上网页标题/描述/正文摘要，供 LLM 判断网站是否有害。"""
+        if not bool(cfg.get("link_check_enabled", True)):
+            return
+        try:
+            per_message = max(0, int(cfg.get("link_max_urls_per_message") or 2))
+        except (TypeError, ValueError):
+            per_message = 2
+        if per_message <= 0:
+            return
+        try:
+            timeout = float(cfg.get("link_fetch_timeout_seconds") or 8)
+        except (TypeError, ValueError):
+            timeout = 8.0
+        try:
+            max_chars = max(100, int(cfg.get("link_preview_chars") or 600))
+        except (TypeError, ValueError):
+            max_chars = 600
+
+        message_urls: list[tuple[dict, list[str]]] = []
+        unique: list[str] = []
+        for cand in candidates:
+            urls = self.link_previewer.extract_urls(
+                str(cand.get("text") or ""), limit=per_message
+            )
+            if not urls:
+                continue
+            message_urls.append((cand, urls))
+            for url in urls:
+                if url not in unique and len(unique) < 10:
+                    unique.append(url)
+        if not unique:
+            return
+        results = await asyncio.gather(
+            *(self.link_previewer.preview(url, timeout=timeout, max_chars=max_chars) for url in unique),
+            return_exceptions=True,
+        )
+        previews: dict[str, dict] = {}
+        for url, res in zip(unique, results):
+            if isinstance(res, Exception):
+                previews[url] = {"url": url, "status": "error", "error": "fetch_failed"}
+            else:
+                previews[url] = res
+        for cand, urls in message_urls:
+            items = [previews[url] for url in urls if previews.get(url)]
+            if items:
+                cand["link_previews"] = items
+
     async def _write_review_record(
         self,
         record: MessageRecord,
@@ -887,6 +937,10 @@ class QQGroupGuardPlugin(Star):
                     for rec in buffer.context_for(claimed_ids, context_size)
                 ]
                 candidates_payload = [self._candidate_item(rec, buffer) for rec in claimed]
+                try:
+                    await self._attach_link_previews(candidates_payload, cfg)
+                except Exception as exc:  # 抓取链接失败不影响正常审核
+                    logger.warning(f"[QQGroupGuard] 抓取链接预览异常（已忽略）: {exc}")
                 try:
                     results = await self.judge_engine.evaluate_batch(
                         candidates_payload, context_payload, rules, cfg

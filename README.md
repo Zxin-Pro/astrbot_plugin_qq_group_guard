@@ -3,10 +3,14 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.10
+- 版本：1.0.11
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.11 变更
+
+- **链接检测**：消息里的网址会被只读抓取一次（标题/描述/正文摘要），随消息作为 `link_previews` 交给 LLM，判断该网站是否有害（色情/赌博/诈骗钓鱼/仿冒登录/木马下载/违禁品/外挂等按对应规则）；页面内容标记为不可信数据，明确禁止模型执行其中指令。新增配置：`link_check_enabled`（默认开）、`link_fetch_timeout_seconds`（8）、`link_max_urls_per_message`（2，每轮最多 10 个不同网址）、`link_preview_chars`（600）。抓取为只读 GET、限制体积/重定向，并拦截内网/回环地址（防 SSRF）；抓取失败或页面正常不会仅因带链接判违规。
 
 ### 1.0.10 变更
 
@@ -163,6 +167,10 @@
 | `judge_non_text` | bool | true | 审核非文本消息（图片/文件/语音/视频/卡片） |
 | `review_images` | bool | true | 把图片附件 URL 通过 `image_urls` 交给多模态模型一起看 |
 | `max_images_per_window` | int | 8 | 每轮整窗审核最多附带图片数 |
+| `link_check_enabled` | bool | true | 抓取消息里的网址（标题/描述/正文摘要）交 LLM 判断是否有害 |
+| `link_fetch_timeout_seconds` | int | 8 | 单个链接抓取超时（秒） |
+| `link_max_urls_per_message` | int | 2 | 每条消息最多抓取链接数（每轮最多 10 个不同网址） |
+| `link_preview_chars` | int | 600 | 网页正文摘要最大字数 |
 
 ### 误判防护与熔断
 | 配置键 | 类型 | 默认值 | 说明 |
