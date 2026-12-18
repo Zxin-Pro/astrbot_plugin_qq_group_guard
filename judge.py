@@ -6,6 +6,7 @@ import inspect
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
@@ -28,7 +29,7 @@ STAGE1_SYSTEM_PROMPT = """你是一个 QQ 群聊内容审核员。下面会给�
 2. 必须结合上下文判断：引用或转述他人言论、反讽、调侃、玩笑、方言、错别字、正常讨论、求助、提问、复述新闻，不判违规。
 3. 本环节目标是减少漏判：结合上下文认为较可能违规（包括暗语、黑话、隐晦引流）就列入，交给二审复核；不要因为不是 100% 确定就放过。
 4. 判断人身攻击时，看是否有明确的攻击对象和侮辱意图；仅语气词、口头禅、轻微吐槽不算。
-5. 每条违规的 evidence 必须是从对应 message_id 的 text 中逐字复制的连续片段（不超过 30 字），不得改写；message_id 必须是输入中出现过的 id。若该消息是纯附件消息（text 以 [非文本消息 开头），evidence 写你从图片/文件/语音/视频中看到或读到的关键违规内容（30 字内）即可。
+5. 每条违规的 evidence 必须是从对应 message_id 的 text 中逐字复制的连续片段（尽量简短，可只截取关键部分，最多 200 字；URL 等较长内容可完整复制），不得改写、不要翻译或概括；message_id 必须是输入中出现过的 id。若该消息是纯附件消息（text 以 [非文本消息 开头），evidence 写你从图片/文件/语音/视频中看到或读到的关键违规内容（200 字内）即可。
 6. confidence 用 0-100 表示你对这条违规的把握：60 分以上就可以列入（二审会复核），85 分以上表示非常确定。
 7. 同一个 message_id 最多列出一次；可以列出 0 条或多条违规。
 8. 消息可能带图片/文件/语音/视频等附件（见 attachments 字段）；若随请求附带了图片，请把图片内容也作为审核依据（图中文字、二维码、截图等）；只有附件元数据时仅凭可读信息判断。
@@ -46,7 +47,7 @@ STAGE2_SYSTEM_PROMPT = """你是复核员，负责复核一审指出的违规消
 你会看到这个时间窗口内的完整聊天记录（按时间顺序）、审核规则，以及一审指出的违规消息列表。
 
 请结合整段对话逐条检查：
-- evidence 是否真的逐字出现在该 message_id 的 text 中？且是连续片段（不超过 30 字）。（纯附件消息 text 以 [非文本消息 开头时，evidence 应是附件中看到/读到的关键内容，≤30 字。）
+- evidence 是否真的逐字出现在该 message_id 的 text（或它引用的消息）中？且是连续片段（最多 200 字）。（纯附件消息 text 以 [非文本消息 开头时，evidence 应是附件中看到/读到的关键内容。）
 - 结合上下文，是否属于引用、转述、反讽、玩笑、方言、正常讨论、求助？
 - 是否命中规则的 exclude_examples 或类似情形？
 - 一审是否误读了上下文？
@@ -656,16 +657,37 @@ class JudgeEngine:
             results[mid] = normalized
         return results, True
 
+    EVIDENCE_MAX_LENGTH = 200
+
     @staticmethod
-    def _evidence_ok(evidence: str, text: str) -> bool:
-        if not evidence or len(evidence) > 30:
+    def _fold_evidence_text(value: str) -> str:
+        """把文本折叠成便于比较的形式：NFKC、去零宽字符、空白归一、忽略大小写。"""
+        folded = unicodedata.normalize("NFKC", str(value or ""))
+        for ch in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+            folded = folded.replace(ch, "")
+        folded = re.sub(r"\s+", " ", folded)
+        return folded.strip().lower()
+
+    @classmethod
+    def _evidence_ok(cls, evidence: str, text: str, quote: str = "") -> bool:
+        """evidence 需是原文（或引用消息）里的连续片段。
+
+        - 不再硬性限制 30 字：URL、整句复制往往超过 30 字，仍应算有效证据；
+        - 比较前做空白/全半角/大小写折叠，避免换行、多空格导致误判。
+        """
+        ev = cls._fold_evidence_text(evidence)
+        if not ev or len(ev) > cls.EVIDENCE_MAX_LENGTH:
             return False
         text = text or ""
         if text.startswith("[非文本消息"):
             # 非文本消息的 text 只是占位符，没有可逐字引用的正文；
-            # evidence 是模型对附件内容的描述，非空且不超过 30 字即可。
-            return bool(evidence.strip())
-        return evidence in text
+            # evidence 是模型对附件内容的描述，非空即可。
+            return True
+        if ev in cls._fold_evidence_text(text):
+            return True
+        if quote and ev in cls._fold_evidence_text(quote):
+            return True
+        return False
 
     def _normal_result(
         self,
@@ -894,12 +916,12 @@ class JudgeEngine:
                 )
                 continue
             rule_threshold = max(threshold, float(rule.get("min_confidence") or 0))
-            if not self._evidence_ok(stage1_evidence, text):
+            if not self._evidence_ok(stage1_evidence, text, str(candidate.get("quote") or "")):
                 results[mid] = self._normal_result(
                     candidate,
                     stage1_verdict=stage1_verdict,
                     reason_code="evidence_invalid",
-                    reason="evidence 不是原文连续片段或超过 30 字",
+                    reason="evidence 不是原文连续片段",
                     stage1=stage1_display,
                     confidence=stage1_confidence,
                     evidence=stage1_evidence,
@@ -1004,12 +1026,12 @@ class JudgeEngine:
                 )
                 continue
             second_evidence = str(second.get("evidence") or "")
-            if not self._evidence_ok(second_evidence, candidate["text"]):
+            if not self._evidence_ok(second_evidence, candidate["text"], str(candidate.get("quote") or "")):
                 results[mid] = self._normal_result(
                     candidate,
                     stage1_verdict=str(first.get("verdict") or "violation"),
                     reason_code="second_review_evidence_invalid",
-                    reason="二审 evidence 不是原文连续片段或超过 30 字",
+                    reason="二审 evidence 不是原文连续片段",
                     stage1=first,
                     stage2=second,
                     confidence=min(stage1_confidence, second_confidence),

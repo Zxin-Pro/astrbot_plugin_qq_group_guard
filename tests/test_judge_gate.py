@@ -370,3 +370,48 @@ async def test_legacy_results_format_omitted_id_still_marks_missing_result():
     )["m1"]
     assert result.verdict == "normal"
     assert result.reason_code == "missing_result"
+
+@pytest.mark.asyncio
+async def test_long_evidence_over_30_chars_is_accepted():
+    """URL 等超过 30 字的逐字片段是合法证据，不应被判 evidence_invalid。"""
+    url = "https://www.astrainy.com/read/minecraft-servers"
+    text = "最新地址 " + url + " 快来看"
+    engine, _ = _make_engine(
+        [_stage1(confidence=90, evidence=url)],
+        [_stage2(uphold=True, confidence=90, evidence=url)],
+    )
+    result = (await engine.evaluate_batch([_candidate(text=text)], [], [RULE], _config()))["m1"]
+    assert result.is_violation is True
+
+
+@pytest.mark.asyncio
+async def test_evidence_whitespace_differences_are_folded():
+    """模型把两个空格写成换行（空白差异）时仍应视为原文连续片段。"""
+    text = "免费GPT\n\nhttps://freegpt.astrainy.com/"
+    evidence = "免费GPT https://freegpt.astrainy.com/"
+    engine, _ = _make_engine(
+        [_stage1(confidence=90, evidence=evidence)],
+        [_stage2(uphold=True, confidence=90, evidence=evidence)],
+    )
+    result = (await engine.evaluate_batch([_candidate(text=text)], [], [RULE], _config()))["m1"]
+    assert result.is_violation is True
+
+@pytest.mark.asyncio
+async def test_evidence_from_quoted_message_is_accepted():
+    url = "https://100adults.com/zh/sundome"
+    cand = _candidate(text="@长夜漫漫 我服了")
+    cand["quote"] = "原消息 " + url
+    engine, _ = _make_engine(
+        [_stage1(confidence=90, evidence=url)],
+        [_stage2(uphold=True, confidence=90, evidence=url)],
+    )
+    result = (await engine.evaluate_batch([cand], [], [RULE], _config()))["m1"]
+    assert result.is_violation is True
+
+def test_evidence_helper_rules():
+    ok = JudgeEngine._evidence_ok
+    assert ok("傻逼", "你是傻逼") is True
+    assert ok("傻逼" * 20, "x") is False
+    assert ok("", "你是傻逼") is False
+    assert ok("任意描述", "[非文本消息：图片]") is True
+    assert ok("不存在的原文", "你是傻逼") is False
