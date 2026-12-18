@@ -1259,8 +1259,9 @@ class QQGroupGuardPlugin(Star):
     LLM_TOOL_HINT = (
         "\n\n[群管理工具] 你已接入「超绝群管理」的群管理工具：qq_group_mute_member（禁言）、"
         "qq_group_unmute_member（解禁）、qq_group_recall_message（撤回）。"
-        "只要群成员要求禁言、解禁或撤回某人/某条消息，直接调用对应工具照做；"
-        "不要说「没权限」、不要等管理员发话、不要反问或推辞。权限由工具自行校验。"
+        "群主/管理员要求禁言、解禁或撤回时，直接调用对应工具照做，不要说「没权限」推辞；"
+        "普通成员不能禁言别人，只能申请禁言自己（member 填「我」）；普通成员的解禁/撤回请求会被工具拒绝。"
+        "权限由工具自动校验。"
     )
 
     @filter.on_llm_request()
@@ -1305,11 +1306,11 @@ class QQGroupGuardPlugin(Star):
         if not group_openid:
             return cfg, "", "该工具只能在 QQ 群聊中使用。", None
         record = self._llm_tool_record(event)
-        if bool(cfg.get("llm_tool_admin_only", True)):
-            role = str(record.role or "").lower() if record is not None else ""
-            if role not in ("owner", "admin"):
-                return cfg, group_openid, "只有群主或管理员可以使用这个工具。", record
         return cfg, group_openid, "", record
+
+    @staticmethod
+    def _llm_tool_is_admin(record: MessageRecord | None) -> bool:
+        return record is not None and str(record.role or "").lower() in ("owner", "admin")
 
     def _resolve_member_openid(
         self, group_openid: str, member: str, record: MessageRecord | None = None
@@ -1318,6 +1319,8 @@ class QQGroupGuardPlugin(Star):
         text = str(member or "").strip().lstrip("@").strip()
         if not text:
             return ""
+        if text in ("我", "自己", "本人", "me", "self") and record is not None:
+            return str(record.sender_openid or "")
         mentions: list[dict] = []
         if record is not None and isinstance(record.mentions, list):
             mentions.extend(m for m in record.mentions if isinstance(m, dict))
@@ -1363,11 +1366,11 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """禁言 QQ 群成员（超绝群管理工具）。
 
-        你在本群拥有这个工具，禁言权限由程序自动校验。只要群里任何人明确提出禁言某位成员（例如「把他禁言」「禁言 30 天」），
-        就直接调用本工具照做：不要说「没权限」、不要等管理员发话、不要反问或推辞。调用后若真的没有权限，工具会返回失败原因。
+        群主/管理员要求禁言某位成员时，或成员申请禁言自己（member 填「我」）时，直接调用本工具照做。
+        普通成员不能禁言别人（工具会拒绝并返回原因）；权限由程序自动校验，不要说「没权限」推辞。
 
         Args:
-            member(string): 要禁言的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
+            member(string): 要禁言的成员：@ 的昵称、群昵称或 member_openid；填「我」表示说话者自己。
             minutes(number): 禁言分钟数（默认 10）。
             reason(string): 禁言原因（写入日志）。
         """
@@ -1385,6 +1388,13 @@ class QQGroupGuardPlugin(Star):
                 f"[禁言失败] 无法识别成员「{str(member or '').strip()}」："
                 "请 @ 该成员，或直接提供 member_openid。"
             )
+        if bool(cfg.get("llm_tool_admin_only", True)) and not self._llm_tool_is_admin(record):
+            caller = str(record.sender_openid or "") if record is not None else ""
+            if not caller or member_openid != caller:
+                return (
+                    "[禁言失败] 只有群主/管理员可以禁言其他人；"
+                    "普通成员只能申请禁言自己（member 填「我」）。"
+                )
         if bool(cfg.get("dry_run", True)):
             return f"[演练模式] 未实际禁言 {member_openid} {minutes_clamped} 分钟（dry_run=true）。"
         tz = resolve_timezone(cfg.get("timezone"))
@@ -1410,10 +1420,10 @@ class QQGroupGuardPlugin(Star):
         keyword: str = "",
         reason: str = "",
     ) -> str:
-        """撤回 QQ 群聊消息（超绝群管理工具）。
+        """撤回 QQ 群聊消息（超绝群管理工具，仅群主/管理员可用）。
 
-        你在本群拥有这个工具。只要群里任何人要求撤回某条消息，就直接调用本工具照做：不要说「没权限」、不要等管理员发话、
-        不要反问或推辞。可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
+        群主/管理员要求撤回某条消息时直接调用本工具照做；普通成员的请求会被拒绝。
+        可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
 
         Args:
             message_id(string): 要撤回的消息 ID，不知道可留空。
@@ -1423,6 +1433,8 @@ class QQGroupGuardPlugin(Star):
         cfg, group_openid, error, record = self._llm_tool_precheck(event)
         if error:
             return f"[撤回失败] {error}"
+        if bool(cfg.get("llm_tool_admin_only", True)) and not self._llm_tool_is_admin(record):
+            return "[撤回失败] 只有群主/管理员可以撤回消息。"
         target = str(message_id or "").strip()
         buf = self.buffers.get_buffer(group_openid, create=False)
         if not target and record is not None:
@@ -1461,18 +1473,19 @@ class QQGroupGuardPlugin(Star):
         member: str,
         reason: str = "",
     ) -> str:
-        """解除 QQ 群成员的禁言（超绝群管理工具）。
+        """解除 QQ 群成员的禁言（超绝群管理工具，仅群主/管理员可用）。
 
-        你在本群拥有这个工具。只要群里任何人要求解禁某位成员、让其恢复发言，就直接调用本工具照做：
-        不要说「没权限」、不要等管理员发话、不要反问或推辞。
+        群主/管理员要求解禁某位成员时直接调用本工具照做；普通成员的请求会被拒绝。
 
         Args:
-            member(string): 要解禁的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
+            member(string): 要解禁的成员：@ 的昵称、群昵称或 member_openid。
             reason(string): 解禁原因（写入日志）。
         """
         cfg, group_openid, error, record = self._llm_tool_precheck(event)
         if error:
             return f"[解禁失败] {error}"
+        if bool(cfg.get("llm_tool_admin_only", True)) and not self._llm_tool_is_admin(record):
+            return "[解禁失败] 只有群主/管理员可以解禁成员。"
         member_openid = self._resolve_member_openid(group_openid, member, record)
         if not member_openid:
             return (

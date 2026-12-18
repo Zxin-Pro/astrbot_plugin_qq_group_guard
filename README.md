@@ -3,10 +3,14 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.14
+- 版本：1.0.15
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.15 变更
+
+- LLM 工具权限收紧为「管理员可管理别人，普通成员只能自禁」：默认（`llm_tool_admin_only=true`）群主/管理员可要求禁言他人、解禁、撤回；普通成员不能禁言别人，只能申请禁言自己（`member` 填「我」）；普通成员的解禁/撤回请求会被工具拒绝并返回原因。系统提示与工具描述同步更新。
 
 ### 1.0.14 变更
 
@@ -184,7 +188,7 @@
 | `link_max_urls_per_message` | int | 2 | 每条消息最多抓取链接数（每轮最多 10 个不同网址） |
 | `link_preview_chars` | int | 600 | 网页正文摘要最大字数 |
 | `llm_tool_enabled` | bool | true | 把禁言/撤回注册为 LLM 函数工具，由聊天模型自行调用 |
-| `llm_tool_admin_only` | bool | false | 开启后只有群主/管理员能触发 LLM 工具禁言/解禁/撤回 |
+| `llm_tool_admin_only` | bool | true | 仅群主/管理员可禁言他人、解禁、撤回；普通成员只能申请禁言自己（member 填「我」） |
 
 ### 误判防护与熔断
 | 配置键 | 类型 | 默认值 | 说明 |
@@ -312,19 +316,19 @@
 
 ### 4.8 LLM 函数工具（禁言 / 撤回）
 
-`llm_tool_enabled=true`（默认）时，插件向 AstrBot 的 LLM 注册两个函数工具（function calling），聊天模型可以在群主/管理员提出要求、或它自己判断需要时直接调用：
+`llm_tool_enabled=true`（默认）时，插件向 AstrBot 的 LLM 注册三个函数工具（function calling），聊天模型在被要求时直接调用：
 
 | 工具名 | 作用 | 参数 |
 |---|---|---|
-| `qq_group_mute_member` | 禁言群成员 | `member`（@昵称 / 群昵称 / member_openid）、`minutes`（默认 10，受 `max_mute_minutes` 限制）、`reason` |
-| `qq_group_unmute_member` | 解除禁言 | `member`、`reason` |
-| `qq_group_recall_message` | 撤回群消息 | `message_id`（可留空 → 自动用当前回复/引用那条）、`keyword`（按最近聊天文本找最近一条匹配）、`reason` |
+| `qq_group_mute_member` | 禁言群成员（管理员可禁他人；普通成员仅可禁自己，member 填「我」） | `member`（@昵称 / 群昵称 / member_openid / 「我」）、`minutes`（默认 10，受 `max_mute_minutes` 限制）、`reason` |
+| `qq_group_unmute_member` | 解除禁言（仅群主/管理员） | `member`、`reason` |
+| `qq_group_recall_message` | 撤回群消息（仅群主/管理员） | `message_id`（可留空 → 自动用当前回复/引用那条）、`keyword`（按最近聊天文本找最近一条匹配）、`reason` |
 
 约束与说明：
-- 仅 QQ 群聊有效；`llm_tool_admin_only=false`（默认）时任何群成员都可以提出禁言/解禁/撤回请求让模型调用，设为 `true` 则只有群主/管理员能触发；
-- 模型被明确要求「有人想禁就禁、想解禁就解禁」，不需要反复反问；
+- 仅 QQ 群聊有效；`llm_tool_admin_only=true`（默认）时只有群主/管理员能禁言他人、解禁、撤回；普通成员只能申请禁言自己（`member` 填「我」），不能禁言别人；设为 `false` 则任何群成员都能让模型禁言/解禁/撤回任何人；
+- 模型被明确要求直接调用照做，不需要反复反问；被拒绝时工具会返回中文原因；
 - `dry_run=true` 时工具只返回演练结果，不调用 QQ 接口；
-- `member` 解析顺序：消息/@ 提及 → 最近群聊记录里的群昵称（精确 → 唯一包含匹配）→ 直接当作 openid；
+- `member` 解析顺序：「我/自己/本人」→ 说话者本人；消息/@ 提及 → 最近群聊记录里的群昵称（精确 → 唯一包含匹配）→ 直接当作 openid；
 - 与定时审核的自动处罚互不影响；工具撤回成功后会把该消息标记已审（`verdict=recalled`），避免再次被审核处罚。
 
 ---

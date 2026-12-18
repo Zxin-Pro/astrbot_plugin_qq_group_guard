@@ -80,17 +80,87 @@ async def test_llm_tool_mute_member_resolves_nickname_from_buffer(plugin_factory
 
 
 @pytest.mark.asyncio
-async def test_llm_tool_requires_admin_when_admin_only_enabled(plugin_factory, monkeypatch):
-    plugin = plugin_factory({"dry_run": False, "llm_tool_admin_only": True})
+async def test_llm_tool_member_cannot_mute_others_by_default(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False})
     called = {"n": 0}
 
     async def fake_set_mute(*args, **kwargs):
         called["n"] += 1
 
     monkeypatch.setattr(plugin.api, "set_mute", fake_set_mute)
-    event = _event("把我禁言", role="member", sender="u-nobody")
-    out = await plugin.llm_tool_mute_member(event, "u-nobody", 10)
-    assert "只有群主或管理员" in out
+    event = _event(
+        "把路人禁言",
+        role="member",
+        sender="u-normal",
+        mentions=[{"member_openid": "OPENID_OTHER_0011", "username": "路人"}],
+    )
+    out = await plugin.llm_tool_mute_member(event, "路人", 10)
+    assert "只有群主/管理员" in out
+    assert called["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_llm_tool_admin_can_mute_others_by_default(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False})
+    calls = []
+
+    async def fake_set_mute(group_openid, member_openid, expire_at):
+        calls.append((group_openid, member_openid))
+
+    monkeypatch.setattr(plugin.api, "set_mute", fake_set_mute)
+    event = _event(
+        "把路人禁言",
+        role="admin",
+        sender="u-admin",
+        mentions=[{"member_openid": "OPENID_OTHER_0011", "username": "路人"}],
+    )
+    out = await plugin.llm_tool_mute_member(event, "路人", 10)
+    assert out.startswith("[已禁言]")
+    assert calls == [(GID, "OPENID_OTHER_0011")]
+
+
+@pytest.mark.asyncio
+async def test_llm_tool_member_can_mute_self(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False})
+    calls = []
+
+    async def fake_set_mute(group_openid, member_openid, expire_at):
+        calls.append((group_openid, member_openid))
+
+    monkeypatch.setattr(plugin.api, "set_mute", fake_set_mute)
+    event = _event(
+        "把我禁言 10 分钟",
+        role="member",
+        sender="OPENID_SELF_7777",
+        nickname="小明",
+        mentions=[{"id": "OPENID_SELF_7777", "username": "小明"}],
+    )
+    out = await plugin.llm_tool_mute_member(event, "我", 10)
+    assert out.startswith("[已禁言]")
+    assert calls == [(GID, "OPENID_SELF_7777")]
+
+
+@pytest.mark.asyncio
+async def test_llm_tool_member_cannot_unmute_or_recall_by_default(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False})
+    called = {"n": 0}
+
+    async def fake(*args, **kwargs):
+        called["n"] += 1
+
+    monkeypatch.setattr(plugin.api, "unmute_member", fake)
+    monkeypatch.setattr(plugin.api, "recall_message", fake)
+    event = _event(
+        "把他解禁，顺便把上面那条撤回",
+        role="member",
+        sender="u-normal",
+        mentions=[{"member_openid": "OPENID_OTHER_0012", "username": "路人"}],
+        quote_idx="ROBOT1.0_QUOTED_MSG_ID_123",
+    )
+    out1 = await plugin.llm_tool_unmute_member(event, "路人")
+    out2 = await plugin.llm_tool_recall_message(event)
+    assert "只有群主/管理员" in out1
+    assert "只有群主/管理员" in out2
     assert called["n"] == 0
 
 
@@ -164,7 +234,7 @@ async def test_llm_tool_disabled_by_config(plugin_factory):
 
 @pytest.mark.asyncio
 async def test_llm_tool_unmute_member(plugin_factory, monkeypatch):
-    plugin = plugin_factory({"dry_run": False, "llm_tool_admin_only": False})
+    plugin = plugin_factory({"dry_run": False})
     calls = []
 
     async def fake_unmute(group_openid, member_openid):
@@ -173,8 +243,6 @@ async def test_llm_tool_unmute_member(plugin_factory, monkeypatch):
     monkeypatch.setattr(plugin.api, "unmute_member", fake_unmute)
     event = _event(
         "@张三 解禁了吧",
-        role="member",
-        sender="u-normal",
         mentions=[{"member_openid": "OPENID_ZS_0009", "username": "张三"}],
     )
     out = await plugin.llm_tool_unmute_member(event, "张三", "测试解禁")

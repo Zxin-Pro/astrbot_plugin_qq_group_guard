@@ -793,9 +793,9 @@
   },
   "llm_tool_admin_only": {
     "type": "bool",
-    "description": "LLM 工具仅群主/管理员可用",
-    "default": false,
-    "hint": "关闭（默认）时任何群成员都可以提出禁言/解禁/撤回请求让模型调用；开启时只有群主或管理员能触发。"
+    "description": "仅群主/管理员可禁言他人、解禁、撤回（普通成员只能申请禁言自己）",
+    "default": true,
+    "hint": "开启（默认）时：群主/管理员可以要求禁言/解禁/撤回任何人；普通成员不能禁言别人，只能申请禁言自己（member 填「我」）。关闭后任何群成员都能让模型禁言/解禁/撤回任何人。"
   },
   "tier_warn_max_confidence": {
     "type": "int",
