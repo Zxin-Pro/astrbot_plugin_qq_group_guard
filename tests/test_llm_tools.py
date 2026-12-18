@@ -80,8 +80,8 @@ async def test_llm_tool_mute_member_resolves_nickname_from_buffer(plugin_factory
 
 
 @pytest.mark.asyncio
-async def test_llm_tool_requires_admin_by_default(plugin_factory, monkeypatch):
-    plugin = plugin_factory({"dry_run": False})
+async def test_llm_tool_requires_admin_when_admin_only_enabled(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False, "llm_tool_admin_only": True})
     called = {"n": 0}
 
     async def fake_set_mute(*args, **kwargs):
@@ -160,3 +160,72 @@ async def test_llm_tool_disabled_by_config(plugin_factory):
     event = _event("禁言他", mentions=[{"member_openid": "OPENID_X_0004", "username": "王五"}])
     out = await plugin.llm_tool_mute_member(event, "王五", 10)
     assert "关闭" in out
+
+
+@pytest.mark.asyncio
+async def test_llm_tool_unmute_member(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False, "llm_tool_admin_only": False})
+    calls = []
+
+    async def fake_unmute(group_openid, member_openid):
+        calls.append((group_openid, member_openid))
+
+    monkeypatch.setattr(plugin.api, "unmute_member", fake_unmute)
+    event = _event(
+        "@张三 解禁了吧",
+        role="member",
+        sender="u-normal",
+        mentions=[{"member_openid": "OPENID_ZS_0009", "username": "张三"}],
+    )
+    out = await plugin.llm_tool_unmute_member(event, "张三", "测试解禁")
+    assert out.startswith("[已解禁]")
+    assert calls == [(GID, "OPENID_ZS_0009")]
+
+
+@pytest.mark.asyncio
+async def test_llm_tool_normal_member_can_request_when_admin_only_off(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False, "llm_tool_admin_only": False})
+    calls = []
+
+    async def fake_set_mute(group_openid, member_openid, expire_at):
+        calls.append((group_openid, member_openid))
+
+    monkeypatch.setattr(plugin.api, "set_mute", fake_set_mute)
+    event = _event(
+        "@小明 禁言他",
+        role="member",
+        sender="u-normal",
+        mentions=[{"member_openid": "OPENID_XM_0010", "username": "小明"}],
+    )
+    out = await plugin.llm_tool_mute_member(event, "小明", 10)
+    assert out.startswith("[已禁言]")
+    assert calls == [(GID, "OPENID_XM_0010")]
+
+
+@pytest.mark.asyncio
+async def test_llm_tool_member_resolution_allows_partial_nickname(plugin_factory, monkeypatch):
+    plugin = plugin_factory({"dry_run": False})
+    calls = []
+
+    async def fake_set_mute(group_openid, member_openid, expire_at):
+        calls.append((group_openid, member_openid))
+
+    monkeypatch.setattr(plugin.api, "set_mute", fake_set_mute)
+    plugin.buffers.add_message(
+        MessageRecord(
+            message_id="m-p",
+            group_openid=GID,
+            sender_openid="OPENID_PARTIAL_0011",
+            nickname="广告小王子",
+            role="member",
+            text="hi",
+            timestamp="2026-05-01T12:00:00+08:00",
+            received_at=1.0,
+        ),
+        fast_scan_enabled=False,
+        fast_scan_patterns=[],
+    )
+    event = _event("把广告小王禁言")
+    out = await plugin.llm_tool_mute_member(event, "广告小王", 10)
+    assert out.startswith("[已禁言]")
+    assert calls == [(GID, "OPENID_PARTIAL_0011")]

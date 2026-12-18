@@ -1312,11 +1312,21 @@ class QQGroupGuardPlugin(Star):
             if text in names:
                 return str(mention.get("member_openid") or mention.get("id") or "")
         if buf is not None:
-            for rec in reversed(list(buf.all_records())):
+            records = list(buf.all_records())
+            for rec in reversed(records):
                 if str(rec.sender_openid or "") == text:
                     return str(rec.sender_openid)
                 if str(rec.nickname or "").strip() == text:
                     return str(rec.sender_openid or "")
+            # 昵称没完全匹配时再做一次包含匹配（唯一命中才采用）
+            partial = {
+                str(rec.sender_openid or "")
+                for rec in records
+                if text and text in str(rec.nickname or "")
+            }
+            partial.discard("")
+            if len(partial) == 1:
+                return next(iter(partial))
         if OPENID_RE.fullmatch(text) and len(text) >= 16:
             return text
         return ""
@@ -1331,12 +1341,12 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """禁言 QQ 群成员（超绝群管理工具）。
 
-        当群主/管理员要求禁言某位成员，或你判断某成员需要被禁言时调用。
-        要求机器人在本群是管理员并拥有禁言权限；禁言时长受插件「最大禁言分钟」限制。
+        只要群里有人明确提出禁言某位成员（例如「把他禁言」「禁言 10 分钟」），或者你判断某成员需要被禁言时，
+        就直接调用，不需要对方是群主/管理员，也不要反问或推辞。要求机器人有禁言权限（群管理员）。
 
         Args:
             member(string): 要禁言的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
-            minutes(number): 禁言分钟数，默认 10。
+            minutes(number): 禁言分钟数（默认 10）。
             reason(string): 禁言原因（写入日志）。
         """
         cfg, group_openid, error, record = self._llm_tool_precheck(event)
@@ -1380,8 +1390,8 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """撤回 QQ 群聊消息（超绝群管理工具）。
 
-        当群主/管理员要求撤回某条消息，或你判断某条消息需要撤回时调用。
-        可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
+        只要群里有人要求撤回某条消息，或者你判断某条消息需要撤回时，就直接调用，不需要对方是群主/管理员，
+        也不要反问或推辞。可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
 
         Args:
             message_id(string): 要撤回的消息 ID，不知道可留空。
@@ -1421,6 +1431,46 @@ class QQGroupGuardPlugin(Star):
             f"[QQGroupGuard] LLM 工具撤回 群={group_openid} 消息={target} 原因={reason or '-'}"
         )
         return f"[已撤回] 消息 {target[:20]}… 原因：{reason or '未说明'}。"
+
+    @filter.llm_tool(name="qq_group_unmute_member")
+    async def llm_tool_unmute_member(
+        self,
+        event: AstrMessageEvent,
+        member: str,
+        reason: str = "",
+    ) -> str:
+        """解除 QQ 群成员的禁言（超绝群管理工具）。
+
+        只要群里有人要求解禁某位成员、让其恢复发言，就直接调用，不需要对方是群主/管理员，也不要反问或推辞。
+        要求机器人有禁言权限（群管理员）。
+
+        Args:
+            member(string): 要解禁的成员：可填消息中 @ 的昵称、群昵称或 member_openid。
+            reason(string): 解禁原因（写入日志）。
+        """
+        cfg, group_openid, error, record = self._llm_tool_precheck(event)
+        if error:
+            return f"[解禁失败] {error}"
+        member_openid = self._resolve_member_openid(group_openid, member, record)
+        if not member_openid:
+            return (
+                f"[解禁失败] 无法识别成员「{str(member or '').strip()}」："
+                "请 @ 该成员，或直接提供 member_openid。"
+            )
+        if bool(cfg.get("dry_run", True)):
+            return f"[演练模式] 未实际解禁 {member_openid}（dry_run=true）。"
+        try:
+            await self.api.unmute_member(group_openid, member_openid)
+        except Exception as exc:
+            logger.warning(
+                f"[QQGroupGuard] LLM 工具解禁失败 群={group_openid} 成员={member_openid}: {exc}"
+            )
+            return f"[解禁失败] {exc}"
+        logger.info(
+            f"[QQGroupGuard] LLM 工具解禁 群={group_openid} 成员={member_openid} "
+            f"原因={reason or '-'}"
+        )
+        return f"[已解禁] {member} 已解除禁言，原因：{reason or '未说明'}。"
 
     # ---------------------------------------------------------------- panel API
     def _register_web_apis(self) -> None:

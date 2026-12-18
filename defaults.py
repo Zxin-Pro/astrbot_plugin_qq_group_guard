@@ -11,7 +11,7 @@ from typing import Any
 
 PLUGIN_NAME = "astrbot_plugin_qq_group_guard"
 PLUGIN_DISPLAY_NAME = "超绝群管理"
-PLUGIN_VERSION = "1.0.12"
+PLUGIN_VERSION = "1.0.13"
 PLUGIN_REPO = "https://github.com/Zxin-Pro/astrbot_plugin_qq_group_guard"
 
 _SCHEMA_PATH = Path(__file__).with_name("_conf_schema.json")
