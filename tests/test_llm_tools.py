@@ -298,17 +298,3 @@ async def test_llm_tool_member_resolution_allows_partial_nickname(plugin_factory
     assert out.startswith("[已禁言]")
     assert calls == [(GID, "OPENID_PARTIAL_0011")]
 
-
-@pytest.mark.asyncio
-async def test_llm_request_hint_injected_for_group_only_once(plugin_factory):
-    plugin = plugin_factory()
-    req = types.SimpleNamespace(system_prompt="基础提示")
-    await plugin._inject_llm_tool_prompt(_event("hi"), req)
-    assert "[群管理工具]" in req.system_prompt
-    await plugin._inject_llm_tool_prompt(_event("hi"), req)
-    assert req.system_prompt.count("[群管理工具]") == 1
-
-    priv = types.SimpleNamespace(get_group_id=lambda: "")
-    req2 = types.SimpleNamespace(system_prompt="x")
-    await plugin._inject_llm_tool_prompt(priv, req2)
-    assert "[群管理工具]" not in req2.system_prompt

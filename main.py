@@ -1256,29 +1256,6 @@ class QQGroupGuardPlugin(Star):
             "offset": offset,
         }
 
-    LLM_TOOL_HINT = (
-        "\n\n[群管理工具] 你已接入「超绝群管理」的群管理工具：qq_group_mute_member（禁言）、"
-        "qq_group_unmute_member（解禁）、qq_group_recall_message（撤回）。"
-        "群主/管理员要求禁言、解禁或撤回时，直接调用对应工具照做，不要说「没权限」推辞；"
-        "普通成员不能禁言别人，只能申请禁言自己（member 填「我」）；普通成员的解禁/撤回请求会被工具拒绝。"
-        "权限由工具自动校验。单次禁言最多 7 天（10080 分钟），超过按 7 天算。"
-    )
-
-    @filter.on_llm_request()
-    async def _inject_llm_tool_prompt(self, event: AstrMessageEvent, req: Any) -> None:
-        try:
-            cfg = self._global_config()
-            if not bool(cfg.get("llm_tool_enabled", True)):
-                return
-            group_openid = str(event.get_group_id() or "").strip()
-            if not group_openid:
-                return
-            sp = str(getattr(req, "system_prompt", "") or "")
-            if "[群管理工具]" not in sp:
-                req.system_prompt = sp + self.LLM_TOOL_HINT
-        except Exception:
-            pass
-
     # --------------------------------------------------------------- LLM 工具
     def _llm_tool_record(self, event: AstrMessageEvent) -> MessageRecord | None:
         try:
@@ -1366,8 +1343,8 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """禁言 QQ 群成员（超绝群管理工具）。
 
-        群主/管理员要求禁言某位成员时，或成员申请禁言自己（member 填「我」）时，直接调用本工具照做。
-        普通成员不能禁言别人（工具会拒绝并返回原因）；权限由程序自动校验，不要说「没权限」推辞。
+        只有群主/管理员明确要求禁言某位成员，或成员明确申请禁言自己（member 填「我」）时才调用。
+        普通聊天、开玩笑、普通讨论时不要调用；普通成员不能禁言别人（工具会拒绝）。权限由程序自动校验。
 
         Args:
             member(string): 要禁言的成员：@ 的昵称、群昵称或 member_openid；填「我」表示说话者自己。
@@ -1422,7 +1399,7 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """撤回 QQ 群聊消息（超绝群管理工具，仅群主/管理员可用）。
 
-        群主/管理员要求撤回某条消息时直接调用本工具照做；普通成员的请求会被拒绝。
+        只有群主/管理员明确要求撤回某条消息时才调用；普通聊天时不要调用。普通成员的请求会被拒绝。
         可指定 message_id；留空时自动撤回当前回复/引用的那条消息；也可用 keyword 在最近群聊记录里查找包含关键词的最近一条消息。
 
         Args:
@@ -1475,7 +1452,7 @@ class QQGroupGuardPlugin(Star):
     ) -> str:
         """解除 QQ 群成员的禁言（超绝群管理工具，仅群主/管理员可用）。
 
-        群主/管理员要求解禁某位成员时直接调用本工具照做；普通成员的请求会被拒绝。
+        只有群主/管理员明确要求解禁某位成员时才调用；普通聊天时不要调用。普通成员的请求会被拒绝。
 
         Args:
             member(string): 要解禁的成员：@ 的昵称、群昵称或 member_openid。
