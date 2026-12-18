@@ -21,7 +21,7 @@ SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 RULE_MESSAGE_KINDS = ("text", "image", "file", "voice", "video", "card", "other")
 LADDER_ACTIONS = ("warn", "recall", "mute", "kick")
 LADDER_MODES = ("ladder_only", "max", "rule_first")
-MAX_MUTE_HARD_LIMIT = 5256000  # 绝对保护上限（约 10 年）；max_mute_minutes=0 表示无上限
+MAX_MUTE_HARD_LIMIT = 10080  # QQ 官方接口单次禁言上限 7 天（10080 分钟）
 
 
 def builtin_rules() -> list[dict]:
@@ -93,7 +93,7 @@ def clamp_mute_minutes(value: Any, config: dict | None = None, default: int | No
     minutes = _as_int(value, fallback)
     max_limit = _as_int(cfg.get("max_mute_minutes"), DEFAULT_CONFIG["max_mute_minutes"])
     if max_limit <= 0:
-        # 0 = 无上限（只做绝对保护上限）
+        # 0 也按 QQ 官方接口上限处理（单次禁言最多 7 天）
         max_limit = MAX_MUTE_HARD_LIMIT
     else:
         max_limit = max(1, min(max_limit, MAX_MUTE_HARD_LIMIT))

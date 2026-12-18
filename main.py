@@ -1261,8 +1261,7 @@ class QQGroupGuardPlugin(Star):
         "qq_group_unmute_member（解禁）、qq_group_recall_message（撤回）。"
         "群主/管理员要求禁言、解禁或撤回时，直接调用对应工具照做，不要说「没权限」推辞；"
         "普通成员不能禁言别人，只能申请禁言自己（member 填「我」）；普通成员的解禁/撤回请求会被工具拒绝。"
-        "权限由工具自动校验。禁言时长不设上限：按请求的分钟数直接传（如「禁言 30 天」= minutes 43200），"
-        "不要回答「上限 7 天」。"
+        "权限由工具自动校验。单次禁言最多 7 天（10080 分钟），超过按 7 天算。"
     )
 
     @filter.on_llm_request()
@@ -1372,7 +1371,7 @@ class QQGroupGuardPlugin(Star):
 
         Args:
             member(string): 要禁言的成员：@ 的昵称、群昵称或 member_openid；填「我」表示说话者自己。
-            minutes(number): 禁言分钟数（默认 10，不设上限；例如「禁言 30 天」就传 43200）。
+            minutes(number): 禁言分钟数（默认 10，最多 10080 即 7 天，超过按 7 天算）。
             reason(string): 禁言原因（写入日志）。
         """
         cfg, group_openid, error, record = self._llm_tool_precheck(event)
