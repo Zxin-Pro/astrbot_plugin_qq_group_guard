@@ -860,8 +860,8 @@
   "warn_template": {
     "type": "text",
     "description": "警告文案模板",
-    "default": "<qqbot-at-user id=\"{member_openid}\" /> 你的消息违规，请文明发言。",
-    "hint": "可用占位符：{nickname}、{member_openid}、{rule_name}、{action_desc}、{n}、{mute_minutes}。纯文本回退时会把 @ 标签替换为 @{nickname}。"
+    "default": "<qqbot-at-user id=\"{member_openid}\" />\n\n# ⚠️ 发言提醒\n\n**你的消息违规，请文明发言。**\n\n> 原因：{reason}\n\n***\n有异议请联系群主或管理员。",
+    "hint": "可用占位符：{nickname}、{member_openid}、{rule_name}、{reason}、{text}、{evidence}、{action_desc}、{n}、{mute_minutes}。支持 Markdown（标题/加粗/斜体/删除线/列表/引用/分割线/链接）；纯文本回退时自动去掉 Markdown 符号，并把 @ 标签替换为 @{nickname}。"
   },
   "allow_warn_passive": {
     "type": "bool",

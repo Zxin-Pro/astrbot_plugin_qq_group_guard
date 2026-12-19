@@ -37,7 +37,59 @@ try:
 except Exception:  # pragma: no cover - 仅在非 AstrBot 环境
     logger = logging.getLogger("astrbot_plugin_qq_group_guard")
 
-DEFAULT_WARN_TEMPLATE = '<qqbot-at-user id="{member_openid}" /> 你的消息违规，请文明发言。'
+DEFAULT_WARN_TEMPLATE = (
+    '<qqbot-at-user id="{member_openid}" />\n\n'
+    "# ⚠️ 发言提醒\n\n"
+    "**你的消息违规，请文明发言。**\n\n"
+    "> 原因：{reason}\n\n"
+    "***\n"
+    "有异议请联系群主或管理员。"
+)
+
+# LLM 给出的原因/消息原文里可能带 markdown 符号，塞进模板前换成全角，避免排版被带歪
+_MD_ESCAPE_MAP = str.maketrans(
+    {
+        "*": "＊",
+        "_": "＿",
+        "~": "～",
+        "#": "＃",
+        ">": "＞",
+        "[": "［",
+        "]": "］",
+        "`": "＇",
+    }
+)
+
+
+def _plain_field(value: Any, limit: int = 120) -> str:
+    """把一段自由文本压成可安全放进 markdown 模板的一行。"""
+    text = re.sub(r"\s+", " ", str(value or "")).strip()
+    if not text:
+        return ""
+    text = text.translate(_MD_ESCAPE_MAP)
+    if len(text) > limit:
+        text = text[: limit - 1] + "…"
+    return text
+
+
+def _markdown_to_plain(markdown: str) -> str:
+    """markdown 发送失败回退纯文本时，去掉 # ** > *** 这类符号。"""
+    text = str(markdown or "")
+    text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.M)
+    text = re.sub(r"^\s*>\s?", "", text, flags=re.M)
+    text = re.sub(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$", "", text, flags=re.M)
+    text = re.sub(r"^\s*[-*+]\s+", "· ", text, flags=re.M)
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1（\2）", text)
+    text = re.sub(r"\*\*\*([^*]+)\*\*\*", r"\1", text)
+    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    text = re.sub(r"__([^_]+)__", r"\1", text)
+    text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"\1", text)
+    text = re.sub(r"(?<!_)_([^_\n]+)_(?!_)", r"\1", text)
+    text = re.sub(r"~~([^~]+)~~", r"\1", text)
+    text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = re.sub(r"\n{2,}", "\n", text)
+    return text.strip()
 PASSIVE_WINDOW_SECONDS = 3600
 MAX_PASSIVE_REPLIES = 5
 MSG_SEQ_CACHE_LIMIT = 5000
@@ -927,10 +979,17 @@ class Punisher:
         mute_minutes: int,
     ) -> tuple[str, str]:
         template = str(cfg.get("warn_template") or DEFAULT_WARN_TEMPLATE)
+        reason = _plain_field(violation.get("reason"), 120)
+        if not reason:
+            clean_rule = _plain_field(rule_name, 40)
+            reason = f"消息内容涉及「{clean_rule}」" if clean_rule else "消息内容违反群规"
         values = _SafeFormatDict(
             nickname=str(violation.get("nickname") or ""),
             member_openid=str(violation.get("sender_openid") or ""),
             rule_name=rule_name,
+            reason=reason,
+            text=_plain_field(violation.get("text"), 80),
+            evidence=_plain_field(violation.get("evidence"), 120),
             action_desc=action_desc,
             n=violation_index,
             mute_minutes=mute_minutes,
@@ -942,8 +1001,7 @@ class Punisher:
                 markdown_content = DEFAULT_WARN_TEMPLATE.format_map(values)
             except Exception:
                 markdown_content = (
-                    f"⚠️ @{values.get('nickname')} 群消息已被「超绝群管理」判定违规"
-                    f"（{rule_name}），处理：{action_desc}。"
+                    f"@{values.get('nickname')} 你的消息违规，请文明发言。"
                 )
         mention_tag = f'<qqbot-at-user id="{values["member_openid"]}" />'
         if bool(cfg.get("warn_mention_user", True)) and "<qqbot-at-user" not in markdown_content:
@@ -951,6 +1009,7 @@ class Punisher:
         text_content = re.sub(
             r'<qqbot-at-user\s+id="[^"]*"\s*/?>', f"@{values.get('nickname')}", markdown_content
         )
+        text_content = _markdown_to_plain(text_content)
         if "@" not in text_content:
             text_content = f"@{values.get('nickname')} " + text_content
         return markdown_content[:2000], text_content[:2000]

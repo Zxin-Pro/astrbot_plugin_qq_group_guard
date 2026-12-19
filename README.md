@@ -3,10 +3,16 @@
 面向 **AstrBot** 的 QQ 官方机器人（`qq_official` / `qq_official_webhook`）群聊管理插件：自动检测群权限、采集群消息、按自定义规则定时调用 LLM 审核，并按照同日违规阶梯**全自动**执行 @警告、禁言、踢出；没有任何人工审核或人工确认步骤。
 
 - 插件显示名：**超绝群管理**
-- 版本：1.0.20
+- 版本：1.0.21
 - 适配 AstrBot：`>=4.16,<5`
 - 默认审核周期：**60 秒（1 分钟）**（审核后可在 2 分钟撤回窗口内撤回违规消息）
 - 默认处于 **dry-run 演练模式**
+
+### 1.0.21 变更
+
+- 新的默认警告文案（Markdown）：`# ⚠️ 发言提醒` + `**你的消息违规，请文明发言。**` + 引用块小字 `> 原因：{reason}` + 分割线 + `有异议请联系群主或管理员。`，不再显示规则名、原文、处理详情。
+- 警告渲染新增占位符 `{reason}`（优先用 LLM 给的判定原因，缺失时回退为「消息内容涉及「规则名」」）、`{text}`、`{evidence}`；原因/原文会去换行、转义 Markdown 符号并截断。
+- 纯文本回退（markdown 被拒时）自动去掉 `#`、`**`、`>`、`***` 等符号。
 
 ### 1.0.20 变更
 
@@ -307,13 +313,22 @@
 
 ### 4.4 警告模板（`warn_template`）
 
-默认模板：
+默认模板（Markdown）：
 
 ```text
-<qqbot-at-user id="{member_openid}" /> 你的消息违规，请文明发言。
+<qqbot-at-user id="{member_openid}" />
+
+# ⚠️ 发言提醒
+
+**你的消息违规，请文明发言。**
+
+> 原因：{reason}
+
+***
+有异议请联系群主或管理员。
 ```
 
-可用占位符：`{nickname}`、`{member_openid}`、`{rule_name}`、`{action_desc}`、`{n}`、`{mute_minutes}`。markdown 消息使用新版 `<qqbot-at-user id="openid" />` 语法，`msg_type=2`；如果 markdown 被拒，会自动回退为不含标签的纯文本（`msg_type=0`，文本 @ 不算真实 @）。`allow_warn_proactive=true` 且群有主动消息权限时，才会在被动回复不可用时尝试主动消息。
+可用占位符：`{nickname}`、`{member_openid}`、`{rule_name}`、`{reason}`、`{text}`、`{evidence}`、`{action_desc}`、`{n}`、`{mute_minutes}`。`{reason}` 为空时回退成「消息内容涉及「规则名」」；原因与原文会去换行、转义 Markdown 符号并截断。markdown 消息使用新版 `<qqbot-at-user id="openid" />` 语法，`msg_type=2`；如果 markdown 被拒，会自动回退为不含标签的纯文本（`msg_type=0`，文本 @ 不算真实 @），回退时会去掉 Markdown 符号。`allow_warn_proactive=true` 且群有主动消息权限时，才会在被动回复不可用时尝试主动消息。
 
 ### 4.5 可选直连回退凭据
 
